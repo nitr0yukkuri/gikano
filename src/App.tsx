@@ -62,11 +62,16 @@ function App() {
   const [selectedId, setSelectedId] = useState<CharacterId>(readActiveCharacter)
   const [conversations, setConversations] = useState<Conversations>(readConversations)
   const [preferences, setPreferences] = useState<Preferences>(readPreferences)
-  const [draft, setDraft] = useState('')
-  const [showChoices, setShowChoices] = useState(true)
+  const [drafts, setDrafts] = useState<Partial<Record<CharacterId, string>>>({})
   const endRef = useRef<HTMLDivElement>(null)
   const active = characters.find((character) => character.id === activeId)!
   const selected = characters.find((character) => character.id === selectedId)!
+  const draft = drafts[activeId] ?? ''
+  const showChoices = !conversations[activeId].some((message) => message.role === 'user')
+
+  function setDraft(value: string) {
+    setDrafts((previous) => ({ ...previous, [activeId]: value }))
+  }
 
   useEffect(() => { save('gikano.preferences.v1', preferences) }, [preferences])
   useEffect(() => { save('gikano.conversations.v1', conversations) }, [conversations])
@@ -78,14 +83,15 @@ function App() {
       ...previous,
       [activeId]: [...previous[activeId], { role: 'user', text }, { role: 'character', text: reply }],
     }))
-    setShowChoices(false)
-    setDraft('')
   }
 
   function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
-    if (text) addExchange(text, active.demoReply)
+    if (text) {
+      addExchange(text, active.demoReply)
+      setDraft('')
+    }
   }
 
   function chooseReply(choice: DemoChoice) {
@@ -93,9 +99,7 @@ function App() {
   }
 
   function startConversation() {
-    if (activeId !== selectedId) setShowChoices(true)
     setActiveId(selectedId)
-    setDraft('')
     setPage('chat')
   }
 
