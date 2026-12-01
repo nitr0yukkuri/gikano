@@ -1,4 +1,4 @@
-export type CharacterId = 'rust' | 'javascript' | 'c'
+export type CharacterId = 'rust' | 'javascript' | 'c' | 'assembly'
 
 export type DemoChoice = { text: string; reply: string }
 
@@ -62,5 +62,20 @@ export const characters: Character[] = [
       { text: '隣に座ってもいい？', reply: '……好きにして。' },
     ],
     image: '/characters/c.png', accent: '#455a78',
+  },
+  {
+    id: 'assembly', name: 'Assembly', category: 'LOW-LEVEL LANGUAGE',
+    description: '感情をまだ知らない、神秘的な隠しヒロイン。',
+    introduction: '世界の仕組みを深く知る、無機質で不思議な少女。あなたとの会話を通して、まだ理解できない感情を探している。',
+    topics: ['命令とレジスタ', 'メモリアドレス', 'コンピュータの仕組み'],
+    quote: 'あなたの心は、どのアドレスに存在するの？',
+    greeting: '……あなたの心は、どのアドレスに存在するの？',
+    demoReply: '……ごめんなさい。自由な会話は、まだ準備中。',
+    demoChoices: [
+      { text: '一緒に探してみる？', reply: '……一緒に。そういう方法も、あるのね。' },
+      { text: 'アドレスって何？', reply: 'データの場所を示すもの。心にも、場所はあるのかしら。' },
+      { text: '君のことを知りたい', reply: '私を……知りたい？　その言葉、記憶しておく。' },
+    ],
+    image: '/characters/assembly.png', accent: '#839d3c',
   },
 ]
