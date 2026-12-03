@@ -145,7 +145,7 @@ function App() {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepareChatHistory(history, [active.demoReply, ...active.demoChoices.map((choice) => choice.reply)]) }),
+        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepareChatHistory(history) }),
       })
       const data: unknown = await response.json().catch(() => null)
       if (typeof data !== 'object' || data === null) throw new Error('返事を受け取れませんでした。')
