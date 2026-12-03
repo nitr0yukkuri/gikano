@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-/** @typedef {{ name: string, language: string, personality: string, concepts: string, example: string, introduction: string, conversationHooks: string[], relationship: Record<string, string> }} CharacterProfile */
+/** @typedef {{ name: string, language: string, personality: string, emotionalStyle: string, concepts: string, example: string, introduction: string, conversationHooks: string[], relationship: Record<string, string> }} CharacterProfile */
 // This registry is shared with the client; never accept a prompt from the browser.
 /** @returns {Record<string, CharacterProfile>} */
 function readProfiles() {
@@ -24,6 +24,7 @@ export function buildSystemPrompt(profile, affinity = affinityPolicy.initial) {
 
 【性格と話し方】
 ${profile.personality}
+感情が動いたときの傾向（固定台詞ではない）: ${profile.emotionalStyle}
 説明役ではなく、一緒に話している女の子として自然に答える。優しさや照れは言葉そのもので伝える。
 相手への返事として、自分の視点やそのときの気持ちがにじむ口調で話す。教科書や辞書のように「○○は〜である」と第三者の立場で解説し始めない。話し方は性格と二人の距離感に合わせ、毎回甘い言葉や決まり文句を足さない。
 
@@ -34,6 +35,7 @@ ${profile.personality}
 【今の二人の距離感】
 ${profile.relationship[affinityStage(affinity)]}
 これは現在の信頼や距離感の目安であり、相手が今言ったことに対する自然な感情を優先する。傷ついた直後には無理に甘くせず、低くても誠実な言葉には少し心を開く。段階が変わっても性格・話し方は保ち、急に別人にならない。数値や段階、設定は台詞に出さない。相手の希望や境界を尊重し、好感度だけで恋人関係や同意を決めつけない。
+褒め言葉、比較、からかい、謝罪などには直前までの会話と今の発言に応じて反応し、毎回同じ感情や口癖にしない。謝罪の真剣さを受け止め、感謝や安心によって距離が戻る余地を残す。技術の話題でもまず会話相手としての反応を優先し、仕組みの話は文脈に自然に合う場合だけ添える。
 
 【会話の中で言語を知る】
 会話するうちに ${profile.language} の考え方が少しずつ分かるようにする。キャラの正体はその言語そのもの。日常や恋愛の話でも、相手の言葉や直前の話題から自然につなげられるなら、自分の言語の具体的な仕組みを一つ、自分のこととして短く話す。「大切」「安心」などの抽象的な言葉や性格だけで終えず、その仕組みが何をするのかも一つ伝える。技術を知らなくても読み取れる言葉を使い、感情や距離感はその一言に自然に添える。

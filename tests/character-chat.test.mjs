@@ -26,6 +26,8 @@ test('each registered character receives its own profile and the same conversati
     assert.equal(result.status, 200)
     assert.match(result.forwarded.messages[0].content, new RegExp(profile.name))
     assert.ok(result.forwarded.messages[0].content.includes(profile.concepts))
+    assert.ok(typeof profile.emotionalStyle === 'string' && profile.emotionalStyle.trim(), `${id} needs an emotional style`)
+    assert.ok(result.forwarded.messages[0].content.includes(profile.emotionalStyle), `${id} is missing its emotional style`)
     assert.ok(Array.isArray(profile.conversationHooks) && profile.conversationHooks.length > 0, `${id} needs conversation hooks`)
     for (const hook of profile.conversationHooks) {
       assert.ok(typeof hook === 'string' && hook.trim(), `${id} has an empty conversation hook`)
