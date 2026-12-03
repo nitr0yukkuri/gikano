@@ -118,7 +118,14 @@ function App() {
   useEffect(() => { save('gikano.conversations.v1', conversations) }, [conversations])
   useEffect(() => { save('gikano.affinities.v1', affinities) }, [affinities])
   useEffect(() => { try { localStorage.setItem('gikano.character.v1', activeId) } catch { /* Storage is optional. */ } }, [activeId])
-  useEffect(() => { if (page === 'chat') endRef.current?.scrollIntoView({ block: 'nearest' }) }, [conversations, activeId, page])
+  useEffect(() => {
+    if (page !== 'chat') return
+    chatPinnedRef.current = true
+    endRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [activeId, page])
+  useEffect(() => {
+    if (page === 'chat' && chatPinnedRef.current) endRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [conversations, page])
   useEffect(() => {
     if (page === 'chat' && chatPinnedRef.current) endRef.current?.scrollIntoView({ block: 'nearest' })
   }, [reveal.text, reveal.isRevealing, page])
@@ -129,6 +136,7 @@ function App() {
     reveal.showAll()
     const history = [...conversations[characterId], { role: 'user' as const, text }]
     pendingRef.current.add(characterId)
+    chatPinnedRef.current = true
     setPendingByCharacter((previous) => ({ ...previous, [characterId]: true }))
     setErrors((previous) => ({ ...previous, [characterId]: '' }))
     setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'user', text }] }))
