@@ -198,7 +198,7 @@ function App() {
       <a className="skip-link" href="#main-content">本文へ移動</a>
       <aside className="sidebar" aria-label="メインナビゲーション">
         <button className="brand" onClick={() => setPage('chat')} aria-label="技女 会話画面へ">
-          <img src="/logo-sidebar.png" alt="技女 GIKANO" />
+          <img src="/logo-sidebar-transparent.png" alt="技女 GIKANO" />
         </button>
         <nav className="navigation" aria-label="画面を切り替える">
           <NavButton current={page} page="chat" onClick={setPage} icon={<MessageCircle />} label="会話" />
