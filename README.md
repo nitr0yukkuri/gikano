@@ -61,6 +61,6 @@ DEEPSEEK_API_KEY=ここにAPIキーを入力
 
 ## キャラクターの追加と動作確認
 
-`shared/character-profiles.json` に既存と同じ項目のプロフィールを追加し、`introduction` に自己紹介で使える言語の特徴を記載します。`src/characters.ts` に同じ ID の画面情報を登録します。会話処理や好感度処理は共通です。プロフィールの変更は次の会話から反映されます。
+`shared/character-profiles.json` に既存と同じ項目のプロフィールを追加し、`introduction` に自己紹介で使える言語の特徴、`conversationHooks` に日常や会話から自然につなげられる正確な技術の素材を記載します。`src/characters.ts` に同じ ID の画面情報を登録します。会話処理や好感度処理は共通です。プロフィールの変更は次の会話から反映されます。
 
 `node --test tests/character-chat.test.mjs` で外部 API を使わず、各プロフィールの振り分け、古い Rust API との互換性、不正な入力と返答を確認できます。実際の AI 返答の品質は別途確認が必要です。

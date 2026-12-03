@@ -26,6 +26,11 @@ test('each registered character receives its own profile and the same conversati
     assert.equal(result.status, 200)
     assert.match(result.forwarded.messages[0].content, new RegExp(profile.name))
     assert.ok(result.forwarded.messages[0].content.includes(profile.concepts))
+    assert.ok(Array.isArray(profile.conversationHooks) && profile.conversationHooks.length > 0, `${id} needs conversation hooks`)
+    for (const hook of profile.conversationHooks) {
+      assert.ok(typeof hook === 'string' && hook.trim(), `${id} has an empty conversation hook`)
+      assert.ok(result.forwarded.messages[0].content.includes(hook), `${id} is missing a conversation hook`)
+    }
     assert.deepEqual(result.body, { text: '答えよ。', affinityDelta: 1, choices: ['もっと教えて', 'うれしい'] })
   }
 })
