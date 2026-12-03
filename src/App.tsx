@@ -166,8 +166,7 @@ function App() {
         setAffinities((previous) => ({ ...previous, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous[characterId] + delta)) }))
       }
     } catch (error) {
-      if (source !== 'retry') setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].slice(0, -1) }))
-      if (source === 'draft') setDrafts((previous) => ({ ...previous, [characterId]: previous[characterId] || text }))
+      // Keep the failed message in history so it stays visible and can be retried.
       setErrors((previous) => ({ ...previous, [characterId]: error instanceof Error ? error.message : '通信に失敗しました。' }))
     } finally {
       pendingRef.current.delete(characterId)
@@ -294,7 +293,15 @@ function CharacterStage({ character, affinity }: { character: Character; affinit
   return <section className={`stage ${character.id === 'rust' ? 'stage--rust' : ''}`} style={{ '--character-accent': character.accent } as React.CSSProperties} aria-label={`${character.name}の表示`}>
     <div className="stage-top">
       <span className="stage-badge"><span /> {character.name}</span>
-      <div className="affinity" aria-label={affinity === null ? '好感度の表示例。値は固定です。' : `好感度 ${affinity} / 100`}>
+      <div
+        className="affinity"
+        role="meter"
+        aria-label={`${character.name}への好感度`}
+        aria-valuemin={affinityPolicy.min}
+        aria-valuemax={affinityPolicy.max}
+        aria-valuenow={affinity ?? initialAffinity}
+        aria-valuetext={affinity === null ? `表示例 ${initialAffinity} / 100` : `${affinity} / 100`}
+      >
         <div className="affinity-label"><span><Heart size={13} aria-hidden="true" /> 好感度</span>{affinity !== null && <span>{affinity}</span>}</div>
         <div className="affinity-track" aria-hidden="true"><span style={{ width: `${affinity ?? 35}%` }} /></div>
       </div>
