@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Check, ChevronRight, Heart, MessageCircle, Send, Settings2, Sparkles, UserRound, Volume2 } from 'lucide-react'
-import { characters, type Character, type CharacterId, type DemoChoice } from './characters'
+import { characters, type Character, type CharacterId } from './characters'
+import affinityPolicy from '../shared/affinity-policy.json'
+import { prepareChatHistory } from './chat-history'
+import { useDialogueReveal, useSystemReducedMotion } from './use-dialogue-reveal'
 
 type Page = 'chat' | 'characters' | 'profile' | 'settings'
-type Message = { role: 'character' | 'user'; text: string }
+type Message = { role: 'character' | 'user'; text: string; choices?: string[] }
 type Conversations = Record<CharacterId, Message[]>
 type Preferences = { textSize: 'standard' | 'large'; reduceMotion: boolean }
 
 const defaultPreferences: Preferences = { textSize: 'standard', reduceMotion: false }
+const initialAffinity = affinityPolicy.initial
 const initialConversations = (): Conversations => Object.fromEntries(
   characters.map((character) => [character.id, [{ role: 'character', text: character.greeting }]]),
 ) as Conversations
@@ -32,6 +36,24 @@ function readActiveCharacter(): CharacterId {
     if (characters.some((character) => character.id === saved)) return saved as CharacterId
   } catch { /* Use the default character when storage is unavailable. */ }
   return 'rust'
+}
+
+function readAffinities(): Record<CharacterId, number> {
+  const values = Object.fromEntries(characters.map((character) => [character.id, initialAffinity])) as Record<CharacterId, number>
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem('gikano.affinities.v1') ?? 'null')
+    if (typeof saved === 'object' && saved !== null) {
+      for (const character of characters) {
+        const value = (saved as Record<string, unknown>)[character.id]
+        if (typeof value === 'number' && Number.isInteger(value) && value >= affinityPolicy.min && value <= affinityPolicy.max) values[character.id] = value
+      }
+    } else {
+      // Preserve existing Rust progress when upgrading from the old single-character store.
+      const old: unknown = JSON.parse(localStorage.getItem('gikano.rust-affinity.v1') ?? 'null')
+      if (typeof old === 'number' && Number.isInteger(old) && old >= affinityPolicy.min && old <= affinityPolicy.max) values.rust = old
+    }
+  } catch { /* Keep defaults if storage is unavailable or invalid. */ }
+  return values
 }
 
 function readConversations(): Conversations {
@@ -62,12 +84,31 @@ function App() {
   const [selectedId, setSelectedId] = useState<CharacterId>(readActiveCharacter)
   const [conversations, setConversations] = useState<Conversations>(readConversations)
   const [preferences, setPreferences] = useState<Preferences>(readPreferences)
+  const [affinities, setAffinities] = useState(readAffinities)
   const [drafts, setDrafts] = useState<Partial<Record<CharacterId, string>>>({})
+  const [pendingByCharacter, setPendingByCharacter] = useState<Partial<Record<CharacterId, boolean>>>({})
+  const [errors, setErrors] = useState<Partial<Record<CharacterId, string>>>({})
+  const [announcement, setAnnouncement] = useState('')
+  const systemReducedMotion = useSystemReducedMotion()
+  const reveal = useDialogueReveal(preferences.reduceMotion || systemReducedMotion)
+  const pendingRef = useRef(new Set<CharacterId>())
+  const activeIdRef = useRef(activeId)
+  activeIdRef.current = activeId
   const endRef = useRef<HTMLDivElement>(null)
+  const chatPinnedRef = useRef(true)
   const active = characters.find((character) => character.id === activeId)!
   const selected = characters.find((character) => character.id === selectedId)!
   const draft = drafts[activeId] ?? ''
+  const pending = pendingByCharacter[activeId] === true
   const showChoices = !conversations[activeId].some((message) => message.role === 'user')
+  const activeReveal = reveal.playback?.characterId === activeId ? reveal.playback : null
+  const latestMessage = conversations[activeId].at(-1)
+  const choices: string[] = !pending && !(activeReveal && reveal.isRevealing) && latestMessage?.role === 'character'
+    ? showChoices ? active.demoChoices.map((choice) => choice.text)
+      : Array.isArray(latestMessage.choices)
+        ? latestMessage.choices.filter((choice): choice is string => typeof choice === 'string' && choice.trim().length > 0 && choice.length <= 30).slice(0, 3)
+        : []
+    : []
 
   function setDraft(value: string) {
     setDrafts((previous) => ({ ...previous, [activeId]: value }))
@@ -75,27 +116,67 @@ function App() {
 
   useEffect(() => { save('gikano.preferences.v1', preferences) }, [preferences])
   useEffect(() => { save('gikano.conversations.v1', conversations) }, [conversations])
+  useEffect(() => { save('gikano.affinities.v1', affinities) }, [affinities])
   useEffect(() => { try { localStorage.setItem('gikano.character.v1', activeId) } catch { /* Storage is optional. */ } }, [activeId])
   useEffect(() => { if (page === 'chat') endRef.current?.scrollIntoView({ block: 'nearest' }) }, [conversations, activeId, page])
+  useEffect(() => {
+    if (page === 'chat' && chatPinnedRef.current) endRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [reveal.text, reveal.isRevealing, page])
 
-  function addExchange(text: string, reply: string) {
-    setConversations((previous) => ({
-      ...previous,
-      [activeId]: [...previous[activeId], { role: 'user', text }, { role: 'character', text: reply }],
-    }))
+  async function sendText(text: string, fromChoice = false) {
+    const characterId = activeId
+    if (pendingRef.current.has(characterId)) return
+    reveal.showAll()
+    const history = [...conversations[characterId], { role: 'user' as const, text }]
+    pendingRef.current.add(characterId)
+    setPendingByCharacter((previous) => ({ ...previous, [characterId]: true }))
+    setErrors((previous) => ({ ...previous, [characterId]: '' }))
+    setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'user', text }] }))
+    if (!fromChoice) setDraft('')
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepareChatHistory(history, [active.demoReply, ...active.demoChoices.map((choice) => choice.reply)]) }),
+      })
+      const data: unknown = await response.json().catch(() => null)
+      if (typeof data !== 'object' || data === null) throw new Error('返事を受け取れませんでした。')
+      const result = data as { text?: unknown; error?: unknown; affinityDelta?: unknown; choices?: unknown }
+      if (!response.ok || typeof result.text !== 'string' || !result.text.trim()) {
+        throw new Error(typeof result.error === 'string' ? result.error : '返事を受け取れませんでした。')
+      }
+      const reply = result.text
+      const replyChoices = Array.isArray(result.choices) ? result.choices.filter((choice): choice is string => typeof choice === 'string' && choice.trim().length > 0 && choice.length <= 30).slice(0, 3) : []
+      // A background reply must not interrupt the currently visible character.
+      if (activeIdRef.current === characterId) {
+        reveal.start(characterId, history.length, reply)
+        setAnnouncement(`${active.name}: ${reply}`)
+      }
+      setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'character', text: reply, choices: replyChoices }] }))
+      const delta = result.affinityDelta
+      if (typeof delta === 'number' && Number.isInteger(delta) && delta >= -affinityPolicy.maxDelta && delta <= affinityPolicy.maxDelta) {
+        setAffinities((previous) => ({ ...previous, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous[characterId] + delta)) }))
+      }
+    } catch (error) {
+      setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].slice(0, -1) }))
+      if (!fromChoice) setDrafts((previous) => ({ ...previous, [characterId]: previous[characterId] || text }))
+      setErrors((previous) => ({ ...previous, [characterId]: error instanceof Error ? error.message : '通信に失敗しました。' }))
+    } finally {
+      pendingRef.current.delete(characterId)
+      setPendingByCharacter((previous) => ({ ...previous, [characterId]: false }))
+    }
   }
 
   function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
     if (text) {
-      addExchange(text, active.demoReply)
-      setDraft('')
+      void sendText(text)
     }
   }
 
-  function chooseReply(choice: DemoChoice) {
-    addExchange(choice.text, choice.reply)
+  function chooseReply(choice: string) {
+    void sendText(choice, true)
   }
 
   function startConversation() {
@@ -105,6 +186,7 @@ function App() {
 
   return (
     <div className={`app ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`}>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
       <a className="skip-link" href="#main-content">本文へ移動</a>
       <aside className="sidebar" aria-label="メインナビゲーション">
         <button className="brand" onClick={() => setPage('chat')} aria-label="技女 会話画面へ">
@@ -115,39 +197,42 @@ function App() {
           <NavButton current={page} page="characters" onClick={setPage} icon={<UserRound />} label="キャラ" />
           <NavButton current={page} page="settings" onClick={setPage} icon={<Settings2 />} label="設定" />
         </nav>
-        <div className="sidebar-foot"><span className="foot-line" /> <span>技術と、少しずつ。</span></div>
       </aside>
       <main id="main-content" className={`main main--${page}`}>
-        {page === 'chat' && <div className="conversation-layout">
-          <CharacterStage character={active} />
+        {page === 'chat' && <div className="conversation-layout" style={{ '--character-accent': active.accent } as React.CSSProperties}>
+          <CharacterStage character={active} affinity={affinities[activeId]} />
           <section className="chat-panel" aria-label={`${active.name}との会話`}>
             <header className="chat-header">
-              <div className="chat-identity"><img src={active.image} alt="" /><div><span className="eyebrow">YOUR CONVERSATION</span><h1>{active.name}</h1></div></div>
+              <div className="chat-identity"><img src={active.image} alt="" /><div><span className="chat-overline"><Heart size={10} fill="currentColor" aria-hidden="true" /> ふたりの会話</span><h1>{active.name}</h1></div></div>
               <button className="change-character" onClick={() => { setSelectedId(activeId); setPage('characters') }}>相手を選ぶ <ChevronRight size={15} /></button>
             </header>
-            <div className="chat-messages" aria-live="polite" aria-label="会話の履歴">
-              <div className="conversation-start"><span /> はじめまして <span /></div>
+            <div className="chat-messages" aria-label="会話の履歴" onScroll={(event) => {
+              const element = event.currentTarget
+              chatPinnedRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48
+            }}>
+              <div className="conversation-start"><span /> <Heart size={11} aria-hidden="true" /> ふたりの時間 <span /></div>
               {conversations[activeId].map((message, index) => (
                 <div key={`${index}-${message.role}`} className={`message message--${message.role}`}>
                   {message.role === 'character' && <img className="message-avatar" src={active.image} alt="" />}
                   <div className="message-body">
-                    {message.role === 'character' && <span className="message-name">{active.name}</span>}
-                    <p>{message.text}</p>
+                    <span className="message-name">{message.role === 'character' ? active.name : 'あなた'}</span>
+                    <p className={activeReveal?.messageIndex === index && reveal.isRevealing ? 'is-revealing' : undefined} aria-hidden={activeReveal?.messageIndex === index && reveal.isRevealing || undefined} onClick={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.showAll : undefined}>{activeReveal?.messageIndex === index ? reveal.text : message.text}{activeReveal?.messageIndex === index && reveal.isRevealing && <span className="reveal-remaining">{reveal.remaining}</span>}</p>
+                    {activeReveal?.messageIndex === index && reveal.isRevealing && <button type="button" className="reveal-all" onClick={reveal.showAll}>すべて表示</button>}
                   </div>
                 </div>
               ))}
-              {showChoices && <div className="reply-choices" aria-label="返事の選択肢">
-                <p>返事を選ぶ <span>または、自由に入力</span></p>
-                {active.demoChoices.map((choice) => <button key={choice.text} type="button" onClick={() => chooseReply(choice)}><span aria-hidden="true">◆</span>{choice.text}</button>)}
+              {choices.length > 0 && <div className="reply-choices" aria-label="返事の選択肢">
+                <p>返事を選ぶ</p>
+                {choices.map((choice) => <button key={choice} type="button" disabled={pending} onClick={() => chooseReply(choice)}><span aria-hidden="true">◆</span>{choice}</button>)}
               </div>}
               <div ref={endRef} />
             </div>
             <div className="composer-wrap">
-              <p className="demo-note"><Sparkles size={13} aria-hidden="true" /> いまはデモ会話です。自由な返答は準備中です。</p>
+              {errors[activeId] && <p className="demo-note" role="status"><Sparkles size={13} aria-hidden="true" /> {errors[activeId]}</p>}
               <form className="composer" onSubmit={sendMessage}>
                 <label className="sr-only" htmlFor="message">メッセージ</label>
                 <input id="message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={500} placeholder="メッセージを入力…" autoComplete="off" />
-                <button type="submit" disabled={!draft.trim()}><Send size={17} aria-hidden="true" /> <span>送信</span></button>
+                <button type="submit" disabled={pending || !draft.trim()}><Send size={17} aria-hidden="true" /> <span>送信</span></button>
               </form>
             </div>
           </section>
@@ -196,13 +281,13 @@ function NavButton({ current, page, onClick, icon, label }: { current: Page; pag
   return <button className={`nav-item ${isActive ? 'is-active' : ''}`} aria-current={isActive ? 'page' : undefined} onClick={() => onClick(page)}>{icon}<span>{label}</span></button>
 }
 
-function CharacterStage({ character }: { character: Character }) {
+function CharacterStage({ character, affinity }: { character: Character; affinity: number | null }) {
   return <section className={`stage ${character.id === 'rust' ? 'stage--rust' : ''}`} style={{ '--character-accent': character.accent } as React.CSSProperties} aria-label={`${character.name}の表示`}>
     <div className="stage-top">
       <span className="stage-badge"><span /> {character.name}</span>
-      <div className="affinity" aria-label="好感度の表示例。値は固定です。">
-        <div className="affinity-label"><span><Heart size={13} aria-hidden="true" /> 好感度</span></div>
-        <div className="affinity-track" aria-hidden="true"><span /></div>
+      <div className="affinity" aria-label={affinity === null ? '好感度の表示例。値は固定です。' : `好感度 ${affinity} / 100`}>
+        <div className="affinity-label"><span><Heart size={13} aria-hidden="true" /> 好感度</span>{affinity !== null && <span>{affinity}</span>}</div>
+        <div className="affinity-track" aria-hidden="true"><span style={{ width: `${affinity ?? 35}%` }} /></div>
       </div>
     </div>
     <div className="stage-image"><img key={character.id} src={character.id === 'rust' ? '/characters/rust-cutout.png' : character.image} alt={`${character.name}のキャラクターイメージ`} /></div>
