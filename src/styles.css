@@ -11,9 +11,9 @@ button:disabled { cursor: not-allowed; }
 .skip-link { position: fixed; top: -60px; left: 1rem; z-index: 20; background: #fff; padding: .7rem; color: #632938; }
 .skip-link:focus { top: 1rem; }
 .app { --rose: #a6535f; --rose-dark: #813a4c; --line: #e9e1df; --muted: #7d6c70; display: flex; min-height: 100dvh; }
-.sidebar { flex: 0 0 204px; display: flex; flex-direction: column; min-height: 100dvh; padding: 33px 17px 22px; border-right: 1px solid #e9e2df; background: #fff; }
-.brand { padding: 0 8px 25px; border: 0; border-bottom: 1px solid var(--line); background: white; text-align: center; }
-.brand img { display: block; width: 100%; max-width: 150px; height: 75px; object-fit: contain; margin: auto; }
+.sidebar { flex: 0 0 204px; display: flex; flex-direction: column; min-height: 100dvh; padding: 33px 17px 22px; border-right: 1px solid #e9e2df; background: linear-gradient(180deg, #fff8fa 0%, #fffafa 180px, #fff 100%); }
+.brand { padding: 0 8px 25px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: center; }
+.brand img { display: block; width: 100%; max-width: 150px; height: 75px; object-fit: contain; margin: auto; mix-blend-mode: multiply; }
 .navigation { display: grid; gap: 8px; margin-top: 27px; }
 .nav-item { display: flex; align-items: center; gap: 14px; width: 100%; border: 0; border-radius: 8px; padding: 13px 15px; background: transparent; color: #514148; text-align: left; font-weight: 600; font-size: 14px; }
 .nav-item svg { width: 19px; height: 19px; stroke-width: 1.8; }
