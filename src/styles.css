@@ -75,6 +75,8 @@ button:disabled { cursor: not-allowed; }
 .composer-wrap { padding: 0 24px 23px; }
 .demo-note { display: flex; align-items: center; gap: 5px; margin: 0 0 10px 3px; color: #8e777a; font-size: 11px; line-height: 1.5; }
 .demo-note svg { flex-shrink: 0; color: #aa6670; }
+.retry-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px 3px; color: #806a6d; font-size: 12px; }
+.retry-note button { flex-shrink: 0; border: 0; padding: 4px; background: transparent; color: #8e5260; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .composer { display: flex; gap: 8px; padding: 5px; border: 1px solid #ded4d2; border-radius: 9px; background: white; }
 .composer:focus-within { border-color: #ab6570; outline: 3px solid #9d4555; outline-offset: 2px; }
 .composer input { min-width: 0; flex: 1; border: 0; padding: 9px 10px; outline: 0; color: #35252a; font-size: 14px; }

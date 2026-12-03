@@ -130,17 +130,17 @@ function App() {
     if (page === 'chat' && chatPinnedRef.current) endRef.current?.scrollIntoView({ block: 'nearest' })
   }, [reveal.text, reveal.isRevealing, page])
 
-  async function sendText(text: string, fromChoice = false) {
+  async function sendText(text: string, source: 'draft' | 'choice' | 'retry' = 'draft') {
     const characterId = activeId
     if (pendingRef.current.has(characterId)) return
     reveal.showAll()
-    const history = [...conversations[characterId], { role: 'user' as const, text }]
+    const history = source === 'retry' ? conversations[characterId] : [...conversations[characterId], { role: 'user' as const, text }]
     pendingRef.current.add(characterId)
     chatPinnedRef.current = true
     setPendingByCharacter((previous) => ({ ...previous, [characterId]: true }))
     setErrors((previous) => ({ ...previous, [characterId]: '' }))
-    setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'user', text }] }))
-    if (!fromChoice) setDraft('')
+    if (source !== 'retry') setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'user', text }] }))
+    if (source === 'draft') setDraft('')
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
@@ -166,8 +166,8 @@ function App() {
         setAffinities((previous) => ({ ...previous, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous[characterId] + delta)) }))
       }
     } catch (error) {
-      setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].slice(0, -1) }))
-      if (!fromChoice) setDrafts((previous) => ({ ...previous, [characterId]: previous[characterId] || text }))
+      if (source !== 'retry') setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].slice(0, -1) }))
+      if (source === 'draft') setDrafts((previous) => ({ ...previous, [characterId]: previous[characterId] || text }))
       setErrors((previous) => ({ ...previous, [characterId]: error instanceof Error ? error.message : '通信に失敗しました。' }))
     } finally {
       pendingRef.current.delete(characterId)
@@ -184,7 +184,7 @@ function App() {
   }
 
   function chooseReply(choice: string) {
-    void sendText(choice, true)
+    void sendText(choice, 'choice')
   }
 
   function startConversation() {
@@ -237,6 +237,7 @@ function App() {
             </div>
             <div className="composer-wrap">
               {errors[activeId] && <p className="demo-note" role="status"><Sparkles size={13} aria-hidden="true" /> {errors[activeId]}</p>}
+              {!pending && latestMessage?.role === 'user' && latestMessage.text.trim() && <div className="retry-note"><span>返事が届いていません。</span><button type="button" onClick={() => void sendText(latestMessage.text, 'retry')}>もう一度送信</button></div>}
               <form className="composer" onSubmit={sendMessage}>
                 <label className="sr-only" htmlFor="message">メッセージ</label>
                 <input id="message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={500} placeholder="メッセージを入力…" autoComplete="off" />
