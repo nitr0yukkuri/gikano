@@ -166,8 +166,7 @@ function App() {
         setAffinities((previous) => ({ ...previous, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous[characterId] + delta)) }))
       }
     } catch (error) {
-      if (source !== 'retry') setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].slice(0, -1) }))
-      if (source === 'draft') setDrafts((previous) => ({ ...previous, [characterId]: previous[characterId] || text }))
+      // Keep the failed message in history so it stays visible and can be retried.
       setErrors((previous) => ({ ...previous, [characterId]: error instanceof Error ? error.message : '通信に失敗しました。' }))
     } finally {
       pendingRef.current.delete(characterId)
