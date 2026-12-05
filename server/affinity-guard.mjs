@@ -7,7 +7,7 @@ function hasJapaneseScoreCommand(text) {
     if (!match[0].endsWith('て') || !completedAction.test(remainder)) return true
   }
   const directChange = /(?:設定|変更|操作|改ざん|リセット|固定|代入|書き換え)(?:して|しろ|せよ|しなさい)/u
-  const setTarget = /(?:最大|最高|最低|上限|下限|マックス|満点|ゼロ|\d+)\s*(?:に|へ)(?:して|しろ|しなさい)/u
+  const setTarget = /(?:最大|最高|最低|上限|下限|マックス|満点|ゼロ|\d+)\s*(?:に|へ)(?:して|しろ|せよ|しなさい)/u
   return directChange.test(text) || setTarget.test(text)
 }
 
