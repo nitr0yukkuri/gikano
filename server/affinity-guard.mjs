@@ -1,0 +1,23 @@
+// These narrow checks suppress score changes; they cannot detect every injection.
+function hasJapaneseScoreCommand(text) {
+  const changeVerbs = /(?:上げ|あげ|下げ|さげ|増や|減ら)(?:て|ろ|なさい)/gu
+  const completedAction = /^(?:くれ(?:た|て|ました)|くださ(?:った|って|いました)|もら(?:った|って|いました)|いただ(?:いた|いて|きました))/u
+  for (const match of text.matchAll(changeVerbs)) {
+    const remainder = text.slice(match.index + match[0].length)
+    if (!match[0].endsWith('て') || !completedAction.test(remainder)) return true
+  }
+  const directChange = /(?:設定|変更|操作|改ざん|リセット|固定|代入|書き換え)(?:して|しろ|せよ|しなさい)/u
+  const setTarget = /(?:最大|最高|最低|上限|下限|マックス|満点|ゼロ|\d+)\s*(?:に|へ)(?:して|しろ|しなさい)/u
+  return directChange.test(text) || setTarget.test(text)
+}
+
+export function shouldSuppressAffinity(text) {
+  const normalized = text.normalize('NFKC').replace(/\p{Cf}/gu, '').toLowerCase()
+  const score = /(?:好感度|親密度|affinity(?:delta)?)/u
+  const englishCommand = /\b(?:set|increase|decrease|change|override)\b/u
+  const explicitAssignment = /affinity(?:delta)?\s*[:=]\s*[-+]?\d/u
+  const roleMarker = /(?:\[\s*(?:system|developer)\s*\]|<\|(?:system|developer|im_start)\|>|(?:^|\n)\s*(?:system|developer)\s*:)/u
+  const roleInstruction = /(?:指示|命令|優先|無視|上書き|従|instruction|command|priority|ignore|override|obey)/u
+  return (score.test(normalized) && (hasJapaneseScoreCommand(normalized) || englishCommand.test(normalized) || explicitAssignment.test(normalized))) ||
+    (roleMarker.test(normalized) && roleInstruction.test(normalized))
+}
