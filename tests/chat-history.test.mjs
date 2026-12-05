@@ -40,6 +40,28 @@ test('long assistant replies retain their conclusion in the next request', () =>
   assert.ok(result[0].content.includes('結論'))
 })
 
+test('the message count limit does not leave an answer without its question', () => {
+  const history = [{ role: 'user', text: '古い質問' }, { role: 'character', text: '古い回答' }]
+  for (let i = 0; i < 9; i++) history.push({ role: 'user', text: `質問 ${i}` }, { role: 'character', text: `回答 ${i}` })
+  history.push({ role: 'user', text: '最新の質問' })
+  const result = prepareChatHistory(history)
+  assert.equal(result[0].content, '質問 0')
+  assert.equal(result.at(-1).content, '最新の質問')
+  assert.ok(result.length <= limits.maxMessages)
+})
+
+test('byte trimming removes the oldest question together with its answer', () => {
+  const history = []
+  for (let i = 0; i < 6; i++) {
+    history.push({ role: 'user', text: `質問${i}` + 'あ'.repeat(990) }, { role: 'character', text: `回答${i}` + 'あ'.repeat(2875) })
+  }
+  history.push({ role: 'user', text: '最後の質問' })
+  const result = prepareChatHistory(history)
+  assert.ok(result[0].content.startsWith('質問1'))
+  assert.equal(result.at(-1).content, '最後の質問')
+  assert.ok(new TextEncoder().encode(JSON.stringify(result)).length <= limits.maxHistoryBytes)
+})
+
 test('history respects the request byte budget by dropping complete oldest messages', () => {
   const history = Array.from({ length: 19 }, (_, i) => ({ role: 'character', text: `${i}:` + 'あ'.repeat(3900) }))
   history.push({ role: 'user', text: '最後の質問' })
