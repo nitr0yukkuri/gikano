@@ -5,9 +5,20 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { characterChatMiddleware, isValidProfile } from '../server/rust-chat.mjs'
+import { readProfiles } from '../server/chat-config.mjs'
 
-const profiles = JSON.parse(await readFile(new URL('../shared/character-profiles.json', import.meta.url), 'utf8'))
+const profiles = readProfiles()
 const messages = [{ role: 'user', content: '教えて' }]
+
+test('character name and dialogue registries have matching ids', async () => {
+  const names = JSON.parse(await readFile(new URL('../shared/character-names.json', import.meta.url), 'utf8'))
+  const settings = JSON.parse(await readFile(new URL('../shared/character-profiles.json', import.meta.url), 'utf8'))
+  assert.deepEqual(Object.keys(names).sort(), Object.keys(settings).sort())
+  for (const [id, name] of Object.entries(names)) {
+    assert.ok(typeof name === 'string' && name.trim(), `${id} needs a name`)
+    assert.equal(profiles[id].name, name)
+  }
+})
 async function run({ route = '/api/chat', payload = { characterId: 'rust', messages }, origin = 'http://localhost:5173', host = 'localhost:5173', deployment = 'local', apiKey = 'test-key', output = { text: '答えよ。', affinityDelta: 1, choices: ['もっと教えて', 'うれしい'] } } = {}) {
   let forwarded
   let response
