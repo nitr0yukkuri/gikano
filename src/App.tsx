@@ -246,17 +246,17 @@ function App() {
           </section>
         </div>}
         {page === 'characters' && <section className="page-content character-page">
-          <header className="page-header"><span className="eyebrow eyebrow--line">LANGUAGE SELECT</span><h1>技術から生まれた、彼女たち。</h1><p>気になる子を選んで、話しかけてみよう。</p></header>
+          <header className="page-header"><h1>技術から生まれた、彼女たち。</h1><p>気になる子を選んで、話しかけてみよう。</p></header>
           <div className="character-grid" role="group" aria-label="会話するキャラクター">
             {characters.map((character) => <button key={character.id} className={`character-card ${selectedId === character.id ? 'is-selected' : ''}`} onClick={() => setSelectedId(character.id)} aria-pressed={selectedId === character.id}>
               <div className="card-visual" style={{ '--character-accent': character.accent } as React.CSSProperties}>
                 <img src={character.image} alt="" />
                 {selectedId === character.id && <span className="selected-mark"><Check size={18} aria-hidden="true" /></span>}
               </div>
-              <div className="card-content"><span className="card-category">{character.category}</span><h2>{character.name}</h2><p>{character.description}</p><span className="card-quote">「{character.quote}」</span></div>
+              <div className="card-content"><h2>{character.name}</h2><p>{character.description}</p><span className="card-quote">「{character.quote}」</span></div>
             </button>)}
           </div>
-          <div className="character-actions"><div><span className="selection-label">SELECTED</span><strong>{selected.name}</strong></div><button className="primary-button" onClick={() => setPage('profile')}>紹介を見る <ChevronRight size={17} /></button></div>
+          <div className="character-actions"><button className="primary-button" onClick={() => setPage('profile')}>紹介を見る <ChevronRight size={17} /></button></div>
         </section>}
         {page === 'profile' && <section className="page-content profile-page">
           <button className="back-link" onClick={() => setPage('characters')}><ArrowLeft size={16} /> キャラ一覧に戻る</button>
