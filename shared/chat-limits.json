@@ -1,0 +1,7 @@
+{
+  "maxMessages": 20,
+  "maxUserMessageChars": 1000,
+  "maxAssistantMessageChars": 4000,
+  "maxRequestBytes": 80000,
+  "maxHistoryBytes": 70000
+}
