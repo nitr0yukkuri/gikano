@@ -35,9 +35,9 @@ button:disabled { cursor: not-allowed; }
 .affinity-track span { display: block; width: 35%; height: 100%; border-radius: inherit; background: #b75f70; }
 .stage-image { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .stage-image img { display: block; height: 100%; width: 100%; object-fit: cover; object-position: center 10%; }
-.stage--rust { background: #d8c5ba url('/scene/study.png') center / cover no-repeat; }
-.stage--rust::before { display: none; }
-.stage--rust .stage-image img { object-fit: cover; object-position: center 10%; }
+.stage--scene { background: #d8c5ba var(--stage-background) center / cover no-repeat; }
+.stage--scene::before { display: none; }
+.stage--scene .stage-image img { object-fit: cover; object-position: center 10%; }
 .chat-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fffcfb; }
 .chat-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 24px 26px 20px; border-bottom: 1px solid #f0e3e3; background: #fffdfc; }
 .chat-identity { display: flex; align-items: center; gap: 12px; }
@@ -144,7 +144,7 @@ button:disabled { cursor: not-allowed; }
   .main--chat { height: calc(100vh - var(--mobile-nav-height)); height: calc(100dvh - var(--mobile-nav-height)); min-height: 0; overflow: hidden; padding: 0; }
   .conversation-layout { display: flex; flex-direction: column; height: 100%; min-height: 0; border: 0; border-radius: 0; }
   .stage { flex: 0 1 34%; min-height: 0; max-height: 320px; }
-  .stage-image img, .stage--rust .stage-image img { object-position: center top; }
+  .stage-image img, .stage--scene .stage-image img { object-position: center top; }
   .stage-top { top: 14px; left: 14px; right: 14px; }
   .chat-panel { flex: 1 1 210px; min-height: 0; }
   .chat-header { padding: 15px 18px; }

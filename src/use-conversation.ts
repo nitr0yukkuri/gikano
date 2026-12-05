@@ -1,0 +1,84 @@
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import affinityPolicy from '../shared/affinity-policy.json'
+import { prepareChatHistory } from './chat-history'
+import type { Character, CharacterId } from './characters'
+import { readAffinities, readConversations, save } from './storage'
+import type { Conversations } from './types'
+import type { useDialogueReveal } from './use-dialogue-reveal'
+
+function filterChoices(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((choice): choice is string => typeof choice === 'string' && choice.trim().length > 0 && choice.length <= 30).slice(0, 3) : []
+}
+
+export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>) {
+  const [conversations, setConversations] = useState<Conversations>(readConversations)
+  const [affinities, setAffinities] = useState(readAffinities)
+  const [drafts, setDrafts] = useState<Partial<Record<CharacterId, string>>>({})
+  const [pendingByCharacter, setPendingByCharacter] = useState<Partial<Record<CharacterId, boolean>>>({})
+  const [errors, setErrors] = useState<Partial<Record<CharacterId, string>>>({})
+  const [announcement, setAnnouncement] = useState('')
+  const pendingRef = useRef(new Set<CharacterId>())
+  const activeIdRef = useRef(activeId)
+  activeIdRef.current = activeId
+  const draft = drafts[activeId] ?? ''
+  const pending = pendingByCharacter[activeId] === true
+  const activeReveal = reveal.playback?.characterId === activeId ? reveal.playback : null
+  const latestMessage = conversations[activeId].at(-1)
+  const showChoices = !conversations[activeId].some((message) => message.role === 'user')
+  const choices = !pending && !(activeReveal && reveal.isRevealing) && latestMessage?.role === 'character'
+    ? showChoices ? active.openingChoices : filterChoices(latestMessage.choices)
+    : []
+
+  function setDraft(value: string) {
+    setDrafts((previous) => ({ ...previous, [activeId]: value }))
+  }
+
+  useEffect(() => { save('gikano.conversations.v1', conversations) }, [conversations])
+  useEffect(() => { save('gikano.affinities.v1', affinities) }, [affinities])
+
+  async function sendText(text: string, source: 'draft' | 'choice' | 'retry' = 'draft') {
+    const characterId = activeId
+    if (pendingRef.current.has(characterId)) return
+    reveal.showAll()
+    const history = source === 'retry' ? conversations[characterId] : [...conversations[characterId], { role: 'user' as const, text }]
+    pendingRef.current.add(characterId)
+    chatPinnedRef.current = true
+    setPendingByCharacter((previous) => ({ ...previous, [characterId]: true }))
+    setErrors((previous) => ({ ...previous, [characterId]: '' }))
+    if (source !== 'retry') setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'user', text }] }))
+    if (source === 'draft') setDraft('')
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepareChatHistory(history) }),
+      })
+      const data: unknown = await response.json().catch(() => null)
+      if (typeof data !== 'object' || data === null) throw new Error('返事を受け取れませんでした。')
+      const result = data as { text?: unknown; error?: unknown; affinityDelta?: unknown; choices?: unknown }
+      if (!response.ok || typeof result.text !== 'string' || !result.text.trim()) {
+        throw new Error(typeof result.error === 'string' ? result.error : '返事を受け取れませんでした。')
+      }
+      const reply = result.text
+      const replyChoices = filterChoices(result.choices)
+      // A background reply must not interrupt the currently visible character.
+      if (activeIdRef.current === characterId) {
+        reveal.start(characterId, history.length, reply)
+        setAnnouncement(`${active.name}: ${reply}`)
+      }
+      setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'character', text: reply, choices: replyChoices }] }))
+      const delta = result.affinityDelta
+      if (typeof delta === 'number' && Number.isInteger(delta) && delta >= -affinityPolicy.maxDelta && delta <= affinityPolicy.maxDelta) {
+        setAffinities((previous) => ({ ...previous, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous[characterId] + delta)) }))
+      }
+    } catch (error) {
+      // Keep the failed message in history so it stays visible and can be retried.
+      setErrors((previous) => ({ ...previous, [characterId]: error instanceof Error ? error.message : '通信に失敗しました。' }))
+    } finally {
+      pendingRef.current.delete(characterId)
+      setPendingByCharacter((previous) => ({ ...previous, [characterId]: false }))
+    }
+  }
+
+  return { conversations, affinities, errors, announcement, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText }
+}
