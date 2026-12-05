@@ -55,6 +55,7 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
         <div className="composer-wrap">
           {errors[activeId] && <p className="demo-note" role="status"><Sparkles size={13} aria-hidden="true" /> {errors[activeId]}</p>}
           {!pending && latestMessage?.role === 'user' && latestMessage.text.trim() && <div className="retry-note"><span>返事が届いていません。</span><button type="button" onClick={() => void sendText(latestMessage.text, 'retry')}>もう一度送信</button></div>}
+              {!pending && latestMessage?.role === 'user' && latestMessage.pendingValidation && <p className="retry-unsaved">この発言は再読み込みすると消えます。</p>}
           <form className="composer" onSubmit={sendMessage}>
             <label className="sr-only" htmlFor="message">メッセージ</label>
             <input id="message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={500} placeholder="メッセージを入力…" autoComplete="off" />

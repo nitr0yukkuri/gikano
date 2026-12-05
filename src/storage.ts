@@ -67,5 +67,18 @@ export function readConversations(): Conversations {
 }
 
 export function save(key: string, value: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* App remains usable without storage. */ }
+  try { localStorage.setItem(key, JSON.stringify(value)); return true } catch { return false }
+}
+
+export function saveActiveCharacter(value: CharacterId) {
+  try { localStorage.setItem('gikano.character.v1', value); return true } catch { return false }
+}
+
+// Until the API has checked an input, it may contain a credential. Keep it in
+// memory for retry, but never write it to persistent browser storage.
+export function saveConversations(conversations: Conversations) {
+  const safe = Object.fromEntries(Object.entries(conversations).map(([id, messages]) => [
+    id, messages.filter((message) => !message.pendingValidation),
+  ]))
+  return save('gikano.conversations.v1', safe)
 }

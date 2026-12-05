@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MessageCircle, Settings2, UserRound } from 'lucide-react'
 import { characters, type CharacterId } from './characters'
 import { useDialogueReveal, useSystemReducedMotion } from './use-dialogue-reveal'
 
-import type { Page, Preferences } from './types'
-import { readPreferences, readActiveCharacter, save } from './storage'
+import type { Page, Preferences, StorageArea } from './types'
+import { readPreferences, readActiveCharacter, save, saveActiveCharacter } from './storage'
 import { useConversation } from './use-conversation'
 import { CharacterPage, ProfilePage } from './CharacterPages'
 import { ChatPage } from './ChatPage'
@@ -15,17 +15,21 @@ function App() {
   const [activeId, setActiveId] = useState<CharacterId>(readActiveCharacter)
   const [selectedId, setSelectedId] = useState<CharacterId>(readActiveCharacter)
   const [preferences, setPreferences] = useState<Preferences>(readPreferences)
+  const [storageErrors, setStorageErrors] = useState<Partial<Record<StorageArea, boolean>>>({})
+  const reportStorage = useCallback((area: StorageArea, success: boolean) => {
+    setStorageErrors((previous) => previous[area] === !success ? previous : { ...previous, [area]: !success })
+  }, [])
   const systemReducedMotion = useSystemReducedMotion()
   const reveal = useDialogueReveal(preferences.reduceMotion || systemReducedMotion)
   const endRef = useRef<HTMLDivElement>(null)
   const chatPinnedRef = useRef(true)
   const active = characters.find((character) => character.id === activeId)!
   const selected = characters.find((character) => character.id === selectedId)!
-  const conversation = useConversation(activeId, active, reveal, chatPinnedRef)
+  const conversation = useConversation(activeId, active, reveal, chatPinnedRef, reportStorage)
   const { conversations, announcement } = conversation
 
-  useEffect(() => { save('gikano.preferences.v1', preferences) }, [preferences])
-  useEffect(() => { try { localStorage.setItem('gikano.character.v1', activeId) } catch { /* Storage is optional. */ } }, [activeId])
+  useEffect(() => { reportStorage('preferences', save('gikano.preferences.v1', preferences)) }, [preferences, reportStorage])
+  useEffect(() => { reportStorage('character', saveActiveCharacter(activeId)) }, [activeId, reportStorage])
   useEffect(() => {
     if (page !== 'chat') return
     chatPinnedRef.current = true
@@ -48,6 +52,7 @@ function App() {
     <div className={`app ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`}>
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
       <a className="skip-link" href="#main-content">本文へ移動</a>
+      {Object.values(storageErrors).some(Boolean) && <div className="storage-warning" role="alert">会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。</div>}
       <aside className="sidebar" aria-label="メインナビゲーション">
         <button className="brand" onClick={() => setPage('chat')} aria-label="技女 会話画面へ">
           <img src="/logo-sidebar-transparent.png" alt="技女 GIKANO" />

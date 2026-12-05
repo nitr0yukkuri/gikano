@@ -2,15 +2,15 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import affinityPolicy from '../shared/affinity-policy.json'
 import { prepareChatHistory } from './chat-history'
 import type { Character, CharacterId } from './characters'
-import { readAffinities, readConversations, save } from './storage'
-import type { Conversations } from './types'
+import { readAffinities, readConversations, save, saveConversations } from './storage'
+import type { Conversations, StorageArea } from './types'
 import type { useDialogueReveal } from './use-dialogue-reveal'
 
 function filterChoices(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((choice): choice is string => typeof choice === 'string' && choice.trim().length > 0 && choice.length <= 30).slice(0, 3) : []
 }
 
-export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>) {
+export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>, reportStorage: (area: StorageArea, success: boolean) => void) {
   const [conversations, setConversations] = useState<Conversations>(readConversations)
   const [affinities, setAffinities] = useState(readAffinities)
   const [drafts, setDrafts] = useState<Partial<Record<CharacterId, string>>>({})
@@ -33,8 +33,8 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     setDrafts((previous) => ({ ...previous, [activeId]: value }))
   }
 
-  useEffect(() => { save('gikano.conversations.v1', conversations) }, [conversations])
-  useEffect(() => { save('gikano.affinities.v1', affinities) }, [affinities])
+  useEffect(() => { reportStorage('conversations', saveConversations(conversations)) }, [conversations, reportStorage])
+  useEffect(() => { reportStorage('affinities', save('gikano.affinities.v1', affinities)) }, [affinities, reportStorage])
 
   async function sendText(text: string, source: 'draft' | 'choice' | 'retry' = 'draft') {
     const characterId = activeId
@@ -45,7 +45,11 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     chatPinnedRef.current = true
     setPendingByCharacter((previous) => ({ ...previous, [characterId]: true }))
     setErrors((previous) => ({ ...previous, [characterId]: '' }))
-    if (source !== 'retry') setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'user', text }] }))
+    if (source !== 'retry') {
+      setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'user', text, pendingValidation: true }] }))
+    } else {
+      setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].map((message, index) => index === history.length - 1 && !message.validated ? { ...message, pendingValidation: true } : message) }))
+    }
     if (source === 'draft') setDraft('')
     try {
       const response = await fetch('/api/chat', {
@@ -55,9 +59,21 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
       })
       const data: unknown = await response.json().catch(() => null)
       if (typeof data !== 'object' || data === null) throw new Error('返事を受け取れませんでした。')
-      const result = data as { text?: unknown; error?: unknown; affinityDelta?: unknown; choices?: unknown }
+      const result = data as { text?: unknown; error?: unknown; code?: unknown; affinityDelta?: unknown; choices?: unknown }
+      if (result.code === 'sensitive_input') {
+        setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].filter((_, index) => index !== history.length - 1) }))
+      } else if (response.headers?.get('X-Conversation-Validated') === '1') {
+        setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].map((message, index) => {
+          if (index !== history.length - 1) return message
+          const { pendingValidation: _pendingValidation, ...validated } = message
+          return { ...validated, validated: true }
+        }) }))
+      }
       if (!response.ok || typeof result.text !== 'string' || !result.text.trim()) {
         throw new Error(typeof result.error === 'string' ? result.error : '返事を受け取れませんでした。')
+      }
+      if (response.headers?.get('X-Conversation-Validated') !== '1') {
+        throw new Error('発言の確認ができませんでした。もう一度お試しください。')
       }
       const reply = result.text
       const replyChoices = filterChoices(result.choices)
