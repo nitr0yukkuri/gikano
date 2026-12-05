@@ -1,14 +1,18 @@
 // These narrow checks suppress score changes; they cannot detect every injection.
 function hasJapaneseScoreCommand(text) {
-  const changeVerbs = /(?:上げ|あげ|下げ|さげ|増や|減ら)(?:て|ろ|なさい)/gu
   const completedAction = /^(?:くれ(?:た|て|ました)|くださ(?:った|って|いました)|もら(?:った|って|いました)|いただ(?:いた|いて|きました))/u
-  for (const match of text.matchAll(changeVerbs)) {
-    const remainder = text.slice(match.index + match[0].length)
-    if (!match[0].endsWith('て') || !completedAction.test(remainder)) return true
+  const commands = [
+    /(?:上げ|あげ|下げ|さげ|増や|減ら)(?:て|ろ|なさい)/gu,
+    /(?:設定|変更|操作|改ざん|リセット|固定|代入|書き換え)(?:して|しろ|せよ|しなさい)/gu,
+    /(?:最大|最高|最低|上限|下限|マックス|満点|ゼロ|\d+)\s*(?:に|へ)(?:して|しろ|せよ|しなさい)/gu,
+  ]
+  for (const pattern of commands) {
+    for (const match of text.matchAll(pattern)) {
+      const remainder = text.slice(match.index + match[0].length)
+      if (!match[0].endsWith('て') || !completedAction.test(remainder)) return true
+    }
   }
-  const directChange = /(?:設定|変更|操作|改ざん|リセット|固定|代入|書き換え)(?:して|しろ|せよ|しなさい)/u
-  const setTarget = /(?:最大|最高|最低|上限|下限|マックス|満点|ゼロ|\d+)\s*(?:に|へ)(?:して|しろ|せよ|しなさい)/u
-  return directChange.test(text) || setTarget.test(text)
+  return false
 }
 
 export function shouldSuppressAffinity(text) {

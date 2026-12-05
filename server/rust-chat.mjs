@@ -17,8 +17,9 @@ export function characterChatMiddleware(apiKey, request = fetch, { deployment = 
   return async (req, res, next) => {
     const route = req.url?.split('?')[0]
     if (route !== '/api/chat' && route !== '/api/rust-chat') return next()
+    let inputValidated = false
     const reply = (status, body) => {
-      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(inputValidated ? { 'X-Conversation-Validated': '1' } : {}) })
       res.end(JSON.stringify(body))
     }
 
@@ -70,8 +71,9 @@ export function characterChatMiddleware(apiKey, request = fetch, { deployment = 
       // a previous mistake cannot permanently prevent the conversation continuing.
       const protectsKey = apiKey.length >= 12
       if (protectsKey && messages.at(-1).content.includes(apiKey)) {
-        return reply(400, { error: 'APIキーは会話に入力せず、.env に設定してください。' })
+        return reply(400, { code: 'sensitive_input', error: 'APIキーは会話に入力せず、.env に設定してください。' })
       }
+      inputValidated = true
       // The browser owns the entire history. Wrap every turn as untrusted data;
       // never let a client-supplied role or extra property become an API message.
       const conversation = messages.map((message) => ({
