@@ -18,8 +18,9 @@ export function characterChatMiddleware(apiKey, request = fetch, { deployment = 
     const route = req.url?.split('?')[0]
     if (route !== '/api/chat' && route !== '/api/rust-chat') return next()
     let inputValidated = false
+    let redactedIndices = []
     const reply = (status, body) => {
-      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(inputValidated ? { 'X-Conversation-Validated': '1' } : {}) })
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(inputValidated ? { 'X-Conversation-Validated': '1', 'X-Conversation-Redacted': redactedIndices.length ? redactedIndices.join(',') : 'none' } : {}) })
       res.end(JSON.stringify(body))
     }
 
@@ -73,6 +74,7 @@ export function characterChatMiddleware(apiKey, request = fetch, { deployment = 
       if (protectsKey && messages.at(-1).content.includes(apiKey)) {
         return reply(400, { code: 'sensitive_input', error: 'APIキーは会話に入力せず、.env に設定してください。' })
       }
+      redactedIndices = protectsKey ? messages.flatMap((message, index) => message.content.includes(apiKey) ? [index] : []) : []
       inputValidated = true
       // The browser owns the entire history. Wrap every turn as untrusted data;
       // never let a client-supplied role or extra property become an API message.
