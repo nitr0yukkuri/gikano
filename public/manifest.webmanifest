@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "技女",
+  "short_name": "技女",
+  "description": "技術から生まれた彼女たちと話そう。",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbfaf9",
+  "theme_color": "#faf8f7",
+  "icons": [
+    {
+      "src": "/icons/gikano-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/gikano-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

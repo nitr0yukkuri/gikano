@@ -37,6 +37,42 @@ function renderApp() {
   return render(React.createElement(React.StrictMode, null, React.createElement(App)))
 }
 
+test('new replies reveal gradually for Rust and JavaScript, including a choice reply', async () => {
+  const originalMatchMedia = window.matchMedia
+  const originalSetTimeout = window.setTimeout
+  const originalClearTimeout = window.clearTimeout
+  let nextTick
+  window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+  window.setTimeout = (callback) => { nextTick = callback; return 1 }
+  window.clearTimeout = () => {}
+  try {
+    for (const [id, source] of [['rust', 'draft'], ['javascript', 'draft'], ['javascript', 'choice']]) {
+      localStorage.clear()
+      localStorage.setItem('gikano.character.v1', id)
+      globalThis.fetch = async () => response('もちろん、一緒に試してみよう。', 0, ['続けよう'])
+      const view = renderApp()
+      await act(async () => {
+        if (source === 'choice') fireEvent.click(screen.getByRole('button', { name: /JavaScriptで何ができるの？/ }))
+        else submit('一緒に試してみたい')
+      })
+      const message = view.container.querySelector('.message--character p.is-revealing')
+      assert.ok(message, `${id} ${source} should be revealing`)
+      assert.equal(message.firstChild.textContent, 'も')
+      assert.equal(message.querySelector('.reveal-remaining')?.textContent, 'ちろん、一緒に試してみよう。')
+      assert.equal(screen.queryByRole('button', { name: /続けよう/ }), null)
+      await act(async () => { nextTick() })
+      assert.equal(message.firstChild.textContent, 'もち')
+      fireEvent.click(screen.getByRole('button', { name: 'すべて表示' }))
+      assert.ok(screen.getByRole('button', { name: /続けよう/ }))
+      cleanup()
+    }
+  } finally {
+    window.matchMedia = originalMatchMedia
+    window.setTimeout = originalSetTimeout
+    window.clearTimeout = originalClearTimeout
+  }
+})
+
 test('sending a message renders the reply and persists conversation and affinity', async () => {
   let sent
   globalThis.fetch = async (_url, options) => { sent = JSON.parse(options.body); return response('借用なら任せて。', 3, ['続きは？']) }

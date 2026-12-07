@@ -27,8 +27,6 @@ export function ProfilePage({ selected, onBack, onStart }: { selected: Character
       <div className="profile-layout">
         <div className="profile-visual"><img src={selected.image} alt={`${selected.name}のキャラクターイメージ`} /></div>
         <div className="profile-details">
-          <span className="eyebrow eyebrow--line">CHARACTER PROFILE</span>
-          <p className="profile-category">{selected.category}</p>
           <h1>{selected.name}</h1>
           <p className="profile-quote">「{selected.quote}」</p>
           <p className="profile-introduction">{selected.introduction}</p>
