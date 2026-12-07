@@ -3,8 +3,8 @@ import { MessageCircle, Settings2, UserRound } from 'lucide-react'
 import { characters, type CharacterId } from './characters'
 import { useDialogueReveal, useSystemReducedMotion } from './use-dialogue-reveal'
 
-import type { Page, Preferences, StorageArea } from './types'
-import { readPreferences, readActiveCharacter, save, saveActiveCharacter, saveConversations } from './storage'
+import type { Page, Preferences, StorageArea, StorageResult } from './types'
+import { createStorageStore, readPreferences, readActiveCharacter, save, saveActiveCharacter, saveConversations } from './storage'
 import { useConversation } from './use-conversation'
 import { CharacterPage, ProfilePage } from './CharacterPages'
 import { ChatPage } from './ChatPage'
@@ -12,12 +12,13 @@ import { SettingsPage } from './SettingsPage'
 
 function App() {
   const [page, setPage] = useState<Page>('chat')
-  const [activeId, setActiveId] = useState<CharacterId>(readActiveCharacter)
-  const [selectedId, setSelectedId] = useState<CharacterId>(readActiveCharacter)
-  const [preferences, setPreferences] = useState<Preferences>(readPreferences)
-  const [storageErrors, setStorageErrors] = useState<Partial<Record<StorageArea, boolean>>>({})
-  const reportStorage = useCallback((area: StorageArea, success: boolean) => {
-    setStorageErrors((previous) => previous[area] === !success ? previous : { ...previous, [area]: !success })
+  const [storage] = useState(createStorageStore)
+  const [activeId, setActiveId] = useState<CharacterId>(() => readActiveCharacter(storage))
+  const [selectedId, setSelectedId] = useState<CharacterId>(() => readActiveCharacter(storage))
+  const [preferences, setPreferences] = useState<Preferences>(() => readPreferences(storage))
+  const [storageErrors, setStorageErrors] = useState<Partial<Record<StorageArea, StorageResult>>>({})
+  const reportStorage = useCallback((area: StorageArea, result: StorageResult) => {
+    setStorageErrors((previous) => previous[area] === result ? previous : { ...previous, [area]: result })
   }, [])
   const systemReducedMotion = useSystemReducedMotion()
   const reveal = useDialogueReveal(preferences.reduceMotion || systemReducedMotion)
@@ -25,11 +26,14 @@ function App() {
   const chatPinnedRef = useRef(true)
   const active = characters.find((character) => character.id === activeId)!
   const selected = characters.find((character) => character.id === selectedId)!
-  const conversation = useConversation(activeId, active, reveal, chatPinnedRef, reportStorage)
+  const conversation = useConversation(activeId, active, reveal, chatPinnedRef, storage, reportStorage)
   const { conversations, announcement } = conversation
+  const hiddenUnsaved = characters.filter((character) => (page !== 'chat' || character.id !== activeId) && conversations[character.id].some((message) => message.pendingValidation))
+  const hasStorageErrors = Object.values(storageErrors).some((result) => result && result !== 'ok')
+  const hasStorageConflict = Object.values(storageErrors).includes('conflict')
 
-  useEffect(() => { reportStorage('preferences', save('gikano.preferences.v1', preferences)) }, [preferences, reportStorage])
-  useEffect(() => { reportStorage('character', saveActiveCharacter(activeId)) }, [activeId, reportStorage])
+  useEffect(() => { reportStorage('preferences', save(storage, 'gikano.preferences.v1', preferences)) }, [preferences, storage, reportStorage])
+  useEffect(() => { reportStorage('character', saveActiveCharacter(storage, activeId)) }, [activeId, storage, reportStorage])
   useEffect(() => {
     if (page !== 'chat') return
     chatPinnedRef.current = true
@@ -49,17 +53,17 @@ function App() {
   }
 
   function retryStorage() {
-    reportStorage('preferences', save('gikano.preferences.v1', preferences))
-    reportStorage('character', saveActiveCharacter(activeId))
-    reportStorage('conversations', saveConversations(conversations))
-    reportStorage('affinities', save('gikano.affinities.v1', conversation.affinities))
+    if (storageErrors.preferences && storageErrors.preferences !== 'ok') reportStorage('preferences', save(storage, 'gikano.preferences.v1', preferences))
+    if (storageErrors.character && storageErrors.character !== 'ok') reportStorage('character', saveActiveCharacter(storage, activeId))
+    if (storageErrors.conversations && storageErrors.conversations !== 'ok') reportStorage('conversations', saveConversations(storage, conversations))
+    if (storageErrors.affinities && storageErrors.affinities !== 'ok') reportStorage('affinities', save(storage, 'gikano.affinities.v1', conversation.affinities))
   }
 
   return (
     <div className={`app ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`}>
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
       <a className="skip-link" href="#main-content">本文へ移動</a>
-      {Object.values(storageErrors).some(Boolean) && <div className="storage-warning" role="alert">会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。<button type="button" onClick={retryStorage}>保存を再試行</button></div>}
+      {hasStorageErrors && <div className="storage-warning" role="alert">{hasStorageConflict ? '保存内容が変更されたか確認できないため、上書きを停止しました。別タブを確認し、未保存の内容をコピーしてから再読み込みしてください。' : '会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。'}<button type="button" onClick={retryStorage}>保存を再試行</button></div>}
       <aside className="sidebar" aria-label="メインナビゲーション">
         <button className="brand" onClick={() => setPage('chat')} aria-label="技女 会話画面へ">
           <img src="/logo-sidebar-transparent.png" alt="技女 GIKANO" />
@@ -70,7 +74,8 @@ function App() {
           <NavButton current={page} page="settings" onClick={setPage} icon={<Settings2 />} label="設定" />
         </nav>
       </aside>
-      <main id="main-content" className={`main main--${page}`}>
+      <main id="main-content" className={`main main--${page} ${hiddenUnsaved.length ? 'main--has-unsaved' : ''}`}>
+        {hiddenUnsaved.length > 0 && <div className="unsaved-global" role="status">{hiddenUnsaved.map((character) => character.name).join('・')}に未保存の発言があります。再読み込みすると消えます。<button type="button" onClick={() => { setActiveId(hiddenUnsaved[0].id); setSelectedId(hiddenUnsaved[0].id); setPage('chat') }}>会話を確認</button></div>}
         {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} />}
         {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => setPage('profile')} />}
         {page === 'profile' && <ProfilePage selected={selected} onBack={() => setPage('characters')} onStart={startConversation} />}

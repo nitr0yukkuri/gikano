@@ -5,3 +5,4 @@ export type Message = { role: 'character' | 'user'; text: string; choices?: stri
 export type Conversations = Record<CharacterId, Message[]>
 export type Preferences = { textSize: 'standard' | 'large'; reduceMotion: boolean }
 export type StorageArea = 'preferences' | 'character' | 'conversations' | 'affinities'
+export type StorageResult = 'ok' | 'unavailable' | 'conflict'

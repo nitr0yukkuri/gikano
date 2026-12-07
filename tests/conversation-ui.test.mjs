@@ -120,6 +120,47 @@ test('unvalidated network failures stay retryable in memory but are not persiste
   assert.equal(localStorage.getItem('gikano.conversations.v1').includes(text), false)
 })
 
+test('an overlong legacy retry is never sent or marked validated', async () => {
+  const key = 'test-secret-key-123456789'
+  const oldText = 'あ'.repeat(1000) + key
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: [{ role: 'character', text: 'こんにちは' }, { role: 'user', text: oldText, validated: true }] }))
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return response('返事') }
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'もう一度送信' }))
+  assert.ok(await screen.findByText(/発言が長すぎます/))
+  await waitFor(() => assert.equal(localStorage.getItem('gikano.conversations.v1').includes(key), false))
+  assert.equal(calls, 0)
+  assert.ok(screen.getByText('この発言は再読み込みすると消えます。'))
+})
+
+test('a legacy retry exactly at the API limit can still be validated and saved', async () => {
+  const text = 'あ'.repeat(1000)
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: [{ role: 'character', text: 'こんにちは' }, { role: 'user', text }] }))
+  let sent
+  globalThis.fetch = async (_url, options) => { sent = JSON.parse(options.body); return response('確認できたわ。') }
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'もう一度送信' }))
+  await screen.findByText('確認できたわ。')
+  assert.equal(sent.messages.at(-1).content, text)
+  await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1').includes(text)))
+})
+
+test('another character can see and return to unsaved conversation', async () => {
+  globalThis.fetch = async () => { throw new Error('通信失敗') }
+  renderApp()
+  submit('Rustの未保存発言')
+  await screen.findByText('この発言は再読み込みすると消えます。')
+  fireEvent.click(screen.getByRole('button', { name: /相手を選ぶ/ }))
+  fireEvent.click(screen.getByRole('button', { name: /JavaScript/ }))
+  fireEvent.click(screen.getByRole('button', { name: /紹介を見る/ }))
+  fireEvent.click(screen.getByRole('button', { name: /この子と話す/ }))
+  assert.ok(screen.getByText(/Rustに未保存の発言があります/))
+  fireEvent.click(screen.getByRole('button', { name: '会話を確認' }))
+  assert.ok(screen.getByText('Rustの未保存発言'))
+  assert.ok(screen.getByText('この発言は再読み込みすると消えます。'))
+})
+
 test('a later validated request preserves an earlier unsaved message', async () => {
   let calls = 0
   globalThis.fetch = async (url, options) => {
@@ -217,10 +258,8 @@ test('an invalid redaction header never marks an earlier unverified input safe',
 test('a truncated earlier input is not saved merely because its transmitted prefix was checked', async () => {
   const key = 'test-secret-key-123456789'
   const longInput = 'あ'.repeat(1000) + key
-  let calls = 0
   let forwarded
   globalThis.fetch = async (url, options) => {
-    if (++calls === 1) throw new Error('通信失敗')
     const req = { url, method: options.method, headers: { origin: 'http://localhost:5173', host: 'localhost:5173', 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(options.body) } }
     let status, fields, body
     const res = { writeHead(value, headers) { status = value; fields = headers }, end(value) { body = JSON.parse(value) } }
@@ -350,6 +389,74 @@ test('storage retry clears recovered errors without persisting unverified inputs
     await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1').includes('未確認の発言')))
   } finally {
     dom.window.Storage.prototype.setItem = original
+  }
+})
+
+test('retrying only a failed preference write preserves another tab’s newer conversation', async () => {
+  renderApp()
+  await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1')))
+  const original = dom.window.Storage.prototype.setItem
+  dom.window.Storage.prototype.setItem = function (key, value) {
+    if (key === 'gikano.preferences.v1') throw new dom.window.DOMException('full', 'QuotaExceededError')
+    return original.call(this, key, value)
+  }
+  try {
+    fireEvent.click(screen.getAllByRole('button', { name: '設定' })[0])
+    fireEvent.click(screen.getByRole('button', { name: '大きく' }))
+    await screen.findByRole('alert')
+    const other = JSON.parse(localStorage.getItem('gikano.conversations.v1'))
+    other.rust.push({ role: 'character', text: '別タブの最新会話' })
+    localStorage.setItem('gikano.conversations.v1', JSON.stringify(other))
+    dom.window.Storage.prototype.setItem = original
+    fireEvent.click(screen.getByRole('button', { name: '保存を再試行' }))
+    await waitFor(() => assert.equal(screen.queryByRole('alert'), null))
+    assert.ok(localStorage.getItem('gikano.conversations.v1').includes('別タブの最新会話'))
+  } finally {
+    dom.window.Storage.prototype.setItem = original
+  }
+})
+
+test('a later save detects another tab’s change instead of overwriting it', async () => {
+  globalThis.fetch = async () => response('このタブの返事')
+  renderApp()
+  await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1')))
+  const other = JSON.parse(localStorage.getItem('gikano.conversations.v1'))
+  other.rust.push({ role: 'character', text: '別タブの最新会話' })
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify(other))
+  submit('このタブの発言')
+  assert.ok(await screen.findByText('このタブの返事'))
+  assert.ok(await screen.findByText(/保存内容が変更されたか確認できないため/))
+  fireEvent.click(screen.getByRole('button', { name: '保存を再試行' }))
+  assert.ok(localStorage.getItem('gikano.conversations.v1').includes('別タブの最新会話'))
+  assert.equal(localStorage.getItem('gikano.conversations.v1').includes('このタブの発言'), false)
+})
+
+test('affinity changes in another tab are preserved when a reply arrives', async () => {
+  globalThis.fetch = async () => response('このタブの返事', 3)
+  renderApp()
+  await waitFor(() => assert.ok(localStorage.getItem('gikano.affinities.v1')))
+  const other = JSON.parse(localStorage.getItem('gikano.affinities.v1'))
+  other.rust = 55
+  localStorage.setItem('gikano.affinities.v1', JSON.stringify(other))
+  submit('こんにちは')
+  await screen.findByText('このタブの返事')
+  assert.ok(await screen.findByText(/保存内容が変更されたか確認できないため/))
+  assert.equal(JSON.parse(localStorage.getItem('gikano.affinities.v1')).rust, 55)
+})
+
+test('data unavailable at startup is not overwritten when storage recovers', async () => {
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: [{ role: 'character', text: '元の会話' }] }))
+  const original = dom.window.Storage.prototype.getItem
+  dom.window.Storage.prototype.getItem = () => { throw new dom.window.DOMException('blocked', 'SecurityError') }
+  try {
+    renderApp()
+    assert.ok(await screen.findByRole('alert'))
+    dom.window.Storage.prototype.getItem = original
+    fireEvent.click(screen.getByRole('button', { name: '保存を再試行' }))
+    assert.ok(await screen.findByText(/保存内容が変更されたか確認できないため/))
+    assert.ok(localStorage.getItem('gikano.conversations.v1').includes('元の会話'))
+  } finally {
+    dom.window.Storage.prototype.getItem = original
   }
 })
 

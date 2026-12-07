@@ -1,6 +1,31 @@
 import { characters, type CharacterId } from './characters'
 import affinityPolicy from '../shared/affinity-policy.json'
-import type { Conversations, Message, Preferences } from './types'
+import type { Conversations, Message, Preferences, StorageResult } from './types'
+
+const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1'] as const
+
+// Compare against the version this tab loaded or last saved. Do not overwrite
+// data changed elsewhere, or data that could not be read at startup.
+export function createStorageStore() {
+  const snapshots = new Map<string, string | null | undefined>()
+  for (const key of storageKeys) {
+    try { snapshots.set(key, localStorage.getItem(key)) } catch { snapshots.set(key, undefined) }
+  }
+  function read(key: string) { return snapshots.get(key) }
+  function write(key: string, value: string): StorageResult {
+    try {
+      const current = localStorage.getItem(key)
+      const expected = snapshots.get(key)
+      if (current === value) { snapshots.set(key, current); return 'ok' }
+      if (current !== expected && !(expected === undefined && current === null)) return 'conflict'
+      localStorage.setItem(key, value)
+      snapshots.set(key, value)
+      return 'ok'
+    } catch { return 'unavailable' }
+  }
+  return { read, write }
+}
+export type StorageStore = ReturnType<typeof createStorageStore>
 
 export const defaultPreferences: Preferences = { textSize: 'standard', reduceMotion: false }
 export const initialAffinity = affinityPolicy.initial
@@ -8,9 +33,9 @@ const initialConversations = (): Conversations => Object.fromEntries(
   characters.map((character) => [character.id, [{ role: 'character', text: character.greeting }]]),
 ) as Conversations
 
-export function readPreferences(): Preferences {
+export function readPreferences(store: StorageStore): Preferences {
   try {
-    const data: unknown = JSON.parse(localStorage.getItem('gikano.preferences.v1') ?? 'null')
+    const data: unknown = JSON.parse(store.read('gikano.preferences.v1') ?? 'null')
     if (typeof data === 'object' && data !== null) {
       const record = data as Record<string, unknown>
       return {
@@ -22,18 +47,18 @@ export function readPreferences(): Preferences {
   return defaultPreferences
 }
 
-export function readActiveCharacter(): CharacterId {
+export function readActiveCharacter(store: StorageStore): CharacterId {
   try {
-    const saved = localStorage.getItem('gikano.character.v1')
+    const saved = store.read('gikano.character.v1')
     if (characters.some((character) => character.id === saved)) return saved as CharacterId
   } catch { /* Use the default character when storage is unavailable. */ }
   return 'rust'
 }
 
-export function readAffinities(): Record<CharacterId, number> {
+export function readAffinities(store: StorageStore): Record<CharacterId, number> {
   const values = Object.fromEntries(characters.map((character) => [character.id, initialAffinity])) as Record<CharacterId, number>
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem('gikano.affinities.v1') ?? 'null')
+    const saved: unknown = JSON.parse(store.read('gikano.affinities.v1') ?? 'null')
     if (typeof saved === 'object' && saved !== null) {
       for (const character of characters) {
         const value = (saved as Record<string, unknown>)[character.id]
@@ -41,17 +66,17 @@ export function readAffinities(): Record<CharacterId, number> {
       }
     } else {
       // Preserve existing Rust progress when upgrading from the old single-character store.
-      const old: unknown = JSON.parse(localStorage.getItem('gikano.rust-affinity.v1') ?? 'null')
+      const old: unknown = JSON.parse(store.read('gikano.rust-affinity.v1') ?? 'null')
       if (typeof old === 'number' && Number.isInteger(old) && old >= affinityPolicy.min && old <= affinityPolicy.max) values.rust = old
     }
   } catch { /* Keep defaults if storage is unavailable or invalid. */ }
   return values
 }
 
-export function readConversations(): Conversations {
+export function readConversations(store: StorageStore): Conversations {
   const fallback = initialConversations()
   try {
-    const data: unknown = JSON.parse(localStorage.getItem('gikano.conversations.v1') ?? 'null')
+    const data: unknown = JSON.parse(store.read('gikano.conversations.v1') ?? 'null')
     if (typeof data !== 'object' || data === null) return fallback
     for (const character of characters) {
       const messages = (data as Record<string, unknown>)[character.id]
@@ -66,19 +91,22 @@ export function readConversations(): Conversations {
   return fallback
 }
 
-export function save(key: string, value: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true } catch { return false }
+export function save(store: StorageStore, key: string, value: unknown): StorageResult {
+  try {
+    const serialized = JSON.stringify(value)
+    return typeof serialized === 'string' ? store.write(key, serialized) : 'unavailable'
+  } catch { return 'unavailable' }
 }
 
-export function saveActiveCharacter(value: CharacterId) {
-  try { localStorage.setItem('gikano.character.v1', value); return true } catch { return false }
+export function saveActiveCharacter(store: StorageStore, value: CharacterId): StorageResult {
+  return store.write('gikano.character.v1', value)
 }
 
 // Until the API has checked an input, it may contain a credential. Keep it in
 // memory for retry, but never write it to persistent browser storage.
-export function saveConversations(conversations: Conversations) {
+export function saveConversations(store: StorageStore, conversations: Conversations) {
   const safe = Object.fromEntries(Object.entries(conversations).map(([id, messages]) => [
     id, messages.filter((message) => !message.pendingValidation),
   ]))
-  return save('gikano.conversations.v1', safe)
+  return save(store, 'gikano.conversations.v1', safe)
 }

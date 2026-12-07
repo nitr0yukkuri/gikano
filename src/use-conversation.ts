@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import affinityPolicy from '../shared/affinity-policy.json'
+import chatLimits from '../shared/chat-limits.json'
 import { prepareChatHistory } from './chat-history'
 import type { Character, CharacterId } from './characters'
-import { readAffinities, readConversations, save, saveConversations } from './storage'
-import type { Conversations, StorageArea } from './types'
+import { readAffinities, readConversations, save, saveConversations, type StorageStore } from './storage'
+import type { Conversations, StorageArea, StorageResult } from './types'
 import type { useDialogueReveal } from './use-dialogue-reveal'
 
 function filterChoices(value: unknown): string[] {
@@ -17,9 +18,9 @@ function parseRedactedIndices(value: string | null | undefined, count: number): 
   return indices.every((index) => Number.isSafeInteger(index) && index >= 0 && index < count - 1) ? new Set(indices) : null
 }
 
-export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>, reportStorage: (area: StorageArea, success: boolean) => void) {
-  const [conversations, setConversations] = useState<Conversations>(readConversations)
-  const [affinities, setAffinities] = useState(readAffinities)
+export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>, storage: StorageStore, reportStorage: (area: StorageArea, result: StorageResult) => void) {
+  const [conversations, setConversations] = useState<Conversations>(() => readConversations(storage))
+  const [affinities, setAffinities] = useState(() => readAffinities(storage))
   const [drafts, setDrafts] = useState<Partial<Record<CharacterId, string>>>({})
   const [pendingByCharacter, setPendingByCharacter] = useState<Partial<Record<CharacterId, boolean>>>({})
   const [errors, setErrors] = useState<Partial<Record<CharacterId, string>>>({})
@@ -40,8 +41,8 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     setDrafts((previous) => ({ ...previous, [activeId]: value }))
   }
 
-  useEffect(() => { reportStorage('conversations', saveConversations(conversations)) }, [conversations, reportStorage])
-  useEffect(() => { reportStorage('affinities', save('gikano.affinities.v1', affinities)) }, [affinities, reportStorage])
+  useEffect(() => { reportStorage('conversations', saveConversations(storage, conversations)) }, [conversations, storage, reportStorage])
+  useEffect(() => { reportStorage('affinities', save(storage, 'gikano.affinities.v1', affinities)) }, [affinities, storage, reportStorage])
 
   async function sendText(text: string, source: 'draft' | 'choice' | 'retry' = 'draft') {
     const characterId = activeId
@@ -55,12 +56,15 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     if (source !== 'retry') {
       setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'user', text, pendingValidation: true }] }))
     } else {
-      setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].map((message, index) => index === history.length - 1 && !message.validated ? { ...message, pendingValidation: true } : message) }))
+      setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].map((message, index) => index === history.length - 1 && (!message.validated || message.text.length > chatLimits.maxUserMessageChars) ? { ...message, pendingValidation: true } : message) }))
     }
     if (source === 'draft') setDraft('')
     try {
       const prepared = prepareChatHistory(history)
       const historyStart = history.length - prepared.length
+      if (prepared.at(-1)?.content !== history.at(-1)?.text) {
+        throw new Error('発言が長すぎます。短くして送ってください。')
+      }
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -79,7 +83,7 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
           if (redacted?.has(preparedIndex)) {
             return { role: message.role, text: '（秘密情報を含むため非表示にしました）', validated: true }
           }
-          const currentInput = index === history.length - 1
+          const currentInput = index === history.length - 1 && prepared[preparedIndex].content === message.text
           const checkedHistory = redacted !== null && message.pendingValidation && prepared[preparedIndex].content === message.text
           if (!currentInput && !checkedHistory) return message
           const { pendingValidation: _pendingValidation, ...validated } = message
