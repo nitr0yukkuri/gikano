@@ -5,7 +5,7 @@ export { affinityStage, buildSystemPrompt } from './character-prompt.mjs'
 
 export function isValidProfile(profile) {
   const hasText = (value) => typeof value === 'string' && value.trim().length > 0
-  const fields = ['name', 'language', 'personality', 'emotionalStyle', 'concepts', 'example', 'introduction']
+  const fields = ['name', 'language', 'personality', 'emotionalStyle', 'perspective', 'recallExample', 'concepts', 'example', 'introduction']
   const stages = ['guarded', 'acquaintance', 'familiar', 'close', 'cherished']
   return !!profile && typeof profile === 'object' && !Array.isArray(profile) &&
     fields.every((field) => hasText(profile[field])) &&
