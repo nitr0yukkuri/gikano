@@ -10,6 +10,13 @@ function filterChoices(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((choice): choice is string => typeof choice === 'string' && choice.trim().length > 0 && choice.length <= 30).slice(0, 3) : []
 }
 
+function parseRedactedIndices(value: string | null | undefined, count: number): Set<number> | null {
+  if (value === 'none') return new Set()
+  if (!value || !/^\d+(?:,\d+)*$/.test(value)) return null
+  const indices = value.split(',').map(Number)
+  return indices.every((index) => Number.isSafeInteger(index) && index >= 0 && index < count - 1) ? new Set(indices) : null
+}
+
 export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>, reportStorage: (area: StorageArea, success: boolean) => void) {
   const [conversations, setConversations] = useState<Conversations>(readConversations)
   const [affinities, setAffinities] = useState(readAffinities)
@@ -52,10 +59,12 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     }
     if (source === 'draft') setDraft('')
     try {
+      const prepared = prepareChatHistory(history)
+      const historyStart = history.length - prepared.length
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepareChatHistory(history) }),
+        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepared }),
       })
       const data: unknown = await response.json().catch(() => null)
       if (typeof data !== 'object' || data === null) throw new Error('返事を受け取れませんでした。')
@@ -63,8 +72,16 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
       if (result.code === 'sensitive_input') {
         setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].filter((_, index) => index !== history.length - 1) }))
       } else if (response.headers?.get('X-Conversation-Validated') === '1') {
+        const redacted = parseRedactedIndices(response.headers.get('X-Conversation-Redacted'), prepared.length)
         setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].map((message, index) => {
-          if (index !== history.length - 1) return message
+          const preparedIndex = index - historyStart
+          if (preparedIndex < 0 || preparedIndex >= prepared.length) return message
+          if (redacted?.has(preparedIndex)) {
+            return { role: message.role, text: '（秘密情報を含むため非表示にしました）', validated: true }
+          }
+          const currentInput = index === history.length - 1
+          const checkedHistory = redacted !== null && message.pendingValidation && prepared[preparedIndex].content === message.text
+          if (!currentInput && !checkedHistory) return message
           const { pendingValidation: _pendingValidation, ...validated } = message
           return { ...validated, validated: true }
         }) }))

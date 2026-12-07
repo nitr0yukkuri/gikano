@@ -4,7 +4,7 @@ import { characters, type CharacterId } from './characters'
 import { useDialogueReveal, useSystemReducedMotion } from './use-dialogue-reveal'
 
 import type { Page, Preferences, StorageArea } from './types'
-import { readPreferences, readActiveCharacter, save, saveActiveCharacter } from './storage'
+import { readPreferences, readActiveCharacter, save, saveActiveCharacter, saveConversations } from './storage'
 import { useConversation } from './use-conversation'
 import { CharacterPage, ProfilePage } from './CharacterPages'
 import { ChatPage } from './ChatPage'
@@ -48,11 +48,18 @@ function App() {
     setPage('chat')
   }
 
+  function retryStorage() {
+    reportStorage('preferences', save('gikano.preferences.v1', preferences))
+    reportStorage('character', saveActiveCharacter(activeId))
+    reportStorage('conversations', saveConversations(conversations))
+    reportStorage('affinities', save('gikano.affinities.v1', conversation.affinities))
+  }
+
   return (
     <div className={`app ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`}>
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
       <a className="skip-link" href="#main-content">本文へ移動</a>
-      {Object.values(storageErrors).some(Boolean) && <div className="storage-warning" role="alert">会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。</div>}
+      {Object.values(storageErrors).some(Boolean) && <div className="storage-warning" role="alert">会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。<button type="button" onClick={retryStorage}>保存を再試行</button></div>}
       <aside className="sidebar" aria-label="メインナビゲーション">
         <button className="brand" onClick={() => setPage('chat')} aria-label="技女 会話画面へ">
           <img src="/logo-sidebar-transparent.png" alt="技女 GIKANO" />

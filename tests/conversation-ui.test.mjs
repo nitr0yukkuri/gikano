@@ -30,7 +30,7 @@ function submit(text) {
 }
 
 function response(text, affinityDelta = 0, choices = []) {
-  return { ok: true, headers: new Headers({ 'X-Conversation-Validated': '1' }), json: async () => ({ text, affinityDelta, choices }) }
+  return { ok: true, headers: new Headers({ 'X-Conversation-Validated': '1', 'X-Conversation-Redacted': 'none' }), json: async () => ({ text, affinityDelta, choices }) }
 }
 
 function renderApp() {
@@ -83,7 +83,7 @@ test('a failed message can be retried without duplicating it', async () => {
   await screen.findByText('もう一度ありがとう。')
   assert.equal(calls, 2)
   assert.equal(screen.getAllByText('もう一度話そう').length, 1)
-  assert.ok(localStorage.getItem('gikano.conversations.v1').includes('もう一度話そう'))
+  await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1').includes('もう一度話そう')))
 })
 
 test('an API key is never saved while awaiting validation and is removed on rejection', async () => {
@@ -118,6 +118,166 @@ test('unvalidated network failures stay retryable in memory but are not persiste
   await screen.findByRole('button', { name: 'もう一度送信' })
   assert.ok(screen.getByText('この発言は再読み込みすると消えます。'))
   assert.equal(localStorage.getItem('gikano.conversations.v1').includes(text), false)
+})
+
+test('a later validated request preserves an earlier unsaved message', async () => {
+  let calls = 0
+  globalThis.fetch = async (url, options) => {
+    if (++calls === 1) throw new Error('通信失敗')
+    const req = { url, method: options.method, headers: { origin: 'http://localhost:5173', host: 'localhost:5173', 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(options.body) } }
+    let status, fields, body
+    const res = { writeHead(value, headers) { status = value; fields = headers }, end(value) { body = JSON.parse(value) } }
+    await characterChatMiddleware('test-secret-key-123456789', async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ text: '二つ目への返事', affinityDelta: 0, choices: [] }) } }] }) }))(req, res, () => { throw new Error('unexpected route') })
+    return { ok: status === 200, headers: new Headers(fields), json: async () => body }
+  }
+  renderApp()
+  submit('最初の発言')
+  await screen.findByRole('button', { name: 'もう一度送信' })
+  submit('次の発言')
+  await screen.findByText('二つ目への返事')
+  await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1').includes('最初の発言')))
+  assert.equal(screen.queryByText(/未確認の発言は再読み込みすると消えます/), null)
+})
+
+test('an earlier unsaved API key is redacted rather than saved by a later request', async () => {
+  const key = 'test-secret-key-123456789'
+  let calls = 0
+  let forwarded
+  globalThis.fetch = async (url, options) => {
+    if (++calls === 1) throw new Error('通信失敗')
+    const req = { url, method: options.method, headers: { origin: 'http://localhost:5173', host: 'localhost:5173', 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(options.body) } }
+    let status, fields, body
+    const res = { writeHead(value, headers) { status = value; fields = headers }, end(value) { body = JSON.parse(value) } }
+    const provider = async (_url, request) => {
+      forwarded = request.body
+      return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ text: '続けましょう。', affinityDelta: 0, choices: [] }) } }] }) }
+    }
+    await characterChatMiddleware(key, provider)(req, res, () => { throw new Error('unexpected route') })
+    return { ok: status === 200, headers: new Headers(fields), json: async () => body }
+  }
+  renderApp()
+  submit(key)
+  await screen.findByRole('button', { name: 'もう一度送信' })
+  submit('次の発言')
+  await screen.findByText('続けましょう。')
+  await waitFor(() => assert.ok(screen.getByText('（秘密情報を含むため非表示にしました）')))
+  assert.equal(screen.queryByText(key), null)
+  assert.equal(localStorage.getItem('gikano.conversations.v1').includes(key), false)
+  assert.equal(forwarded.includes(key), false)
+})
+
+test('a previously saved key is removed when its history entry is sent for validation', async () => {
+  const key = 'test-secret-key-123456789'
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: [{ role: 'character', text: 'こんにちは' }, { role: 'user', text: key }, { role: 'character', text: '前の返事' }] }))
+  globalThis.fetch = async (url, options) => {
+    const req = { url, method: options.method, headers: { origin: 'http://localhost:5173', host: 'localhost:5173', 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(options.body) } }
+    let status, fields, body
+    const res = { writeHead(value, headers) { status = value; fields = headers }, end(value) { body = JSON.parse(value) } }
+    await characterChatMiddleware(key, async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ text: '新しい返事', affinityDelta: 0, choices: [] }) } }] }) }))(req, res, () => { throw new Error('unexpected route') })
+    return { ok: status === 200, headers: new Headers(fields), json: async () => body }
+  }
+  renderApp()
+  submit('新しい発言')
+  await screen.findByText('新しい返事')
+  await waitFor(() => assert.equal(localStorage.getItem('gikano.conversations.v1').includes(key), false))
+  assert.ok(screen.getByText('（秘密情報を含むため非表示にしました）'))
+})
+
+test('an earlier unsaved message stays clearly marked when history validation is unavailable', async () => {
+  let calls = 0
+  globalThis.fetch = async () => {
+    if (++calls === 1) throw new Error('通信失敗')
+    return { ok: true, headers: new Headers({ 'X-Conversation-Validated': '1' }), json: async () => ({ text: '次の返事', affinityDelta: 0, choices: [] }) }
+  }
+  renderApp()
+  submit('まだ未確認の発言')
+  await screen.findByRole('button', { name: 'もう一度送信' })
+  submit('別の発言')
+  await screen.findByText('次の返事')
+  assert.ok(screen.getByText(/未確認の発言は再読み込みすると消えます/))
+  assert.ok(screen.getByText('未保存'))
+  assert.equal(localStorage.getItem('gikano.conversations.v1').includes('まだ未確認の発言'), false)
+})
+
+test('an invalid redaction header never marks an earlier unverified input safe', async () => {
+  let calls = 0
+  globalThis.fetch = async () => {
+    if (++calls === 1) throw new Error('通信失敗')
+    return { ok: true, headers: new Headers({ 'X-Conversation-Validated': '1', 'X-Conversation-Redacted': '0,999' }), json: async () => ({ text: '次の返事', affinityDelta: 0, choices: [] }) }
+  }
+  renderApp()
+  submit('以前の未確認発言')
+  await screen.findByRole('button', { name: 'もう一度送信' })
+  submit('別の発言')
+  await screen.findByText('次の返事')
+  assert.ok(screen.getByText(/未確認の発言は再読み込みすると消えます/))
+  assert.equal(localStorage.getItem('gikano.conversations.v1').includes('以前の未確認発言'), false)
+})
+
+test('a truncated earlier input is not saved merely because its transmitted prefix was checked', async () => {
+  const key = 'test-secret-key-123456789'
+  const longInput = 'あ'.repeat(1000) + key
+  let calls = 0
+  let forwarded
+  globalThis.fetch = async (url, options) => {
+    if (++calls === 1) throw new Error('通信失敗')
+    const req = { url, method: options.method, headers: { origin: 'http://localhost:5173', host: 'localhost:5173', 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(options.body) } }
+    let status, fields, body
+    const res = { writeHead(value, headers) { status = value; fields = headers }, end(value) { body = JSON.parse(value) } }
+    const provider = async (_url, request) => {
+      forwarded = request.body
+      return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ text: '次の返事', affinityDelta: 0, choices: [] }) } }] }) }
+    }
+    await characterChatMiddleware(key, provider)(req, res, () => { throw new Error('unexpected route') })
+    return { ok: status === 200, headers: new Headers(fields), json: async () => body }
+  }
+  renderApp()
+  submit(longInput)
+  await screen.findByRole('button', { name: 'もう一度送信' })
+  submit('別の発言')
+  await screen.findByText('次の返事')
+  assert.ok(screen.getByText(/未確認の発言は再読み込みすると消えます/))
+  assert.equal(localStorage.getItem('gikano.conversations.v1').includes(key), false)
+  assert.equal(forwarded.includes(key), false)
+})
+
+test('validation maps a trimmed request back to the correct conversation message', async () => {
+  const earlier = Array.from({ length: 24 }, (_, index) => ({ role: index % 2 ? 'character' : 'user', text: `古い会話${index}` }))
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: earlier }))
+  let calls = 0
+  globalThis.fetch = async (url, options) => {
+    if (++calls === 1) throw new Error('通信失敗')
+    const req = { url, method: options.method, headers: { origin: 'http://localhost:5173', host: 'localhost:5173', 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(options.body) } }
+    let status, fields, body
+    const res = { writeHead(value, headers) { status = value; fields = headers }, end(value) { body = JSON.parse(value) } }
+    await characterChatMiddleware('test-secret-key-123456789', async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ text: '確認した返事', affinityDelta: 0, choices: [] }) } }] }) }))(req, res, () => { throw new Error('unexpected route') })
+    return { ok: status === 200, headers: new Headers(fields), json: async () => body }
+  }
+  renderApp()
+  submit('途中で失敗した発言')
+  await screen.findByRole('button', { name: 'もう一度送信' })
+  submit('新しい発言')
+  await screen.findByText('確認した返事')
+  await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1').includes('途中で失敗した発言')))
+  assert.equal(screen.queryByText(/未確認の発言は再読み込みすると消えます/), null)
+})
+
+test('unverified messages outside the history limit remain marked and unsaved', async () => {
+  let calls = 0
+  globalThis.fetch = async () => {
+    if (++calls <= 21) throw new Error('通信失敗')
+    return response('最後の返事')
+  }
+  renderApp()
+  for (let index = 0; index < 21; index++) {
+    submit(`未確認${index}`)
+    await screen.findByRole('button', { name: 'もう一度送信' })
+  }
+  submit('最後の発言')
+  await screen.findByText('最後の返事')
+  await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1').includes('未確認20')))
+  assert.equal(localStorage.getItem('gikano.conversations.v1').includes('未確認0'), false)
+  assert.ok(screen.getByText(/未確認の発言は再読み込みすると消えます/))
 })
 
 test('a success response without the validation header does not persist the input', async () => {
@@ -164,6 +324,30 @@ test('storage failure is reported while the conversation remains usable', async 
     submit('こんにちは')
     assert.ok(await screen.findByText('会話は続けられるわ。'))
     assert.equal(localStorage.getItem('gikano.conversations.v1'), null)
+  } finally {
+    dom.window.Storage.prototype.setItem = original
+  }
+})
+
+test('storage retry clears recovered errors without persisting unverified inputs', async () => {
+  const original = dom.window.Storage.prototype.setItem
+  let fail = true
+  let finish
+  dom.window.Storage.prototype.setItem = function (...args) {
+    if (fail) throw new dom.window.DOMException('full', 'QuotaExceededError')
+    return original.apply(this, args)
+  }
+  try {
+    globalThis.fetch = () => new Promise((resolve) => { finish = resolve })
+    renderApp()
+    assert.ok(await screen.findByRole('alert'))
+    submit('未確認の発言')
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: '保存を再試行' }))
+    await waitFor(() => assert.equal(screen.queryByRole('alert'), null))
+    assert.equal(localStorage.getItem('gikano.conversations.v1').includes('未確認の発言'), false)
+    await act(async () => finish(response('返事です')))
+    await waitFor(() => assert.ok(localStorage.getItem('gikano.conversations.v1').includes('未確認の発言')))
   } finally {
     dom.window.Storage.prototype.setItem = original
   }

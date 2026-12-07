@@ -17,6 +17,7 @@ type Props = {
 export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter }: Props) {
   const activeId = active.id
   const { conversations, affinities, errors, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText } = conversation
+  const hasUnvalidated = conversations[activeId].some((message) => message.pendingValidation)
   function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
@@ -42,6 +43,7 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
               <div className="message-body">
                 <span className="message-name">{message.role === 'character' ? active.name : 'あなた'}</span>
                 <p className={activeReveal?.messageIndex === index && reveal.isRevealing ? 'is-revealing' : undefined} aria-hidden={activeReveal?.messageIndex === index && reveal.isRevealing || undefined} onClick={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.showAll : undefined}>{activeReveal?.messageIndex === index ? reveal.text : message.text}{activeReveal?.messageIndex === index && reveal.isRevealing && <span className="reveal-remaining">{reveal.remaining}</span>}</p>
+                {message.pendingValidation && <span className="message-unsaved">未保存</span>}
                 {activeReveal?.messageIndex === index && reveal.isRevealing && <button type="button" className="reveal-all" onClick={reveal.showAll}>すべて表示</button>}
               </div>
             </div>
@@ -55,7 +57,7 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
         <div className="composer-wrap">
           {errors[activeId] && <p className="demo-note" role="status"><Sparkles size={13} aria-hidden="true" /> {errors[activeId]}</p>}
           {!pending && latestMessage?.role === 'user' && latestMessage.text.trim() && <div className="retry-note"><span>返事が届いていません。</span><button type="button" onClick={() => void sendText(latestMessage.text, 'retry')}>もう一度送信</button></div>}
-              {!pending && latestMessage?.role === 'user' && latestMessage.pendingValidation && <p className="retry-unsaved">この発言は再読み込みすると消えます。</p>}
+          {!pending && hasUnvalidated && <p className="retry-unsaved">{latestMessage?.role === 'user' && latestMessage.pendingValidation ? 'この発言は再読み込みすると消えます。' : '未確認の発言は再読み込みすると消えます。必要ならコピーして再送してください。'}</p>}
           <form className="composer" onSubmit={sendMessage}>
             <label className="sr-only" htmlFor="message">メッセージ</label>
             <input id="message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={500} placeholder="メッセージを入力…" autoComplete="off" />
