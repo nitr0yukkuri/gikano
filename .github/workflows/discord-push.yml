@@ -1,0 +1,50 @@
+# Posts every push to Discord.
+# Setup: GitHub > Settings > Secrets and variables > Actions > New repository secret
+#   Name: DISCORD_WEBHOOK_URL   Value: the Discord channel's webhook URL
+# Never write the webhook URL in this file: anyone with it can post to the channel.
+name: Discord push notification
+
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "::warning::DISCORD_WEBHOOK_URL is not set; skipping the Discord notification."
+            exit 0
+          fi
+          payload=$(jq -c '
+            def firstline: (split("\n")[0]) | if length > 100 then .[0:99] + "…" else . end;
+            (.ref | sub("^refs/heads/"; "") | sub("^refs/tags/"; "タグ ")) as $branch
+            | (.commits // []) as $commits
+            | ($commits | length) as $count
+            | ([$commits[:10][] | "[`\(.id[0:7])`](\(.url)) \(.message | firstline) — \(.author.name)"] | join("\n")
+               + (if $count > 10 then "\n…ほか \($count - 10) 件" else "" end)) as $list
+            | {
+                username: "GitHub",
+                allowed_mentions: { parse: [] },
+                embeds: [({
+                  title: (if .deleted then "🗑 \($branch) を削除しました"
+                          elif .created then "🌱 \($branch) を作成しました（\($count) 件のコミット）"
+                          else "📦 \($branch) に \($count) 件のコミット" end),
+                  url: (if .deleted then .repository.html_url else (.compare // .repository.html_url) end),
+                  description: (if $list == "" then null else $list end),
+                  color: (if .forced then 15548997 elif .deleted then 9807270 else 5793266 end),
+                  author: { name: (.pusher.name // .sender.login), url: .sender.html_url, icon_url: .sender.avatar_url },
+                  footer: { text: (.repository.full_name + (if .forced then "・強制プッシュ" else "" end)) },
+                  timestamp: (.head_commit.timestamp // (now | todate))
+                } | with_entries(select(.value != null)))]
+              }' "$GITHUB_EVENT_PATH")
+          curl -fsS --retry 2 -H 'Content-Type: application/json' -d "$payload" "$DISCORD_WEBHOOK_URL"

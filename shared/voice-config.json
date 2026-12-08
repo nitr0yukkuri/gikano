@@ -1,0 +1,15 @@
+{
+  "rust": {
+    "cloudModelUuid": "7fc08a41-b64d-456d-8b22-8e1284674775",
+    "speakingRate": 1.0,
+    "styles": {
+      "normal": { "engineStyleId": 1599412416, "cloudStyleName": null },
+      "happy": { "engineStyleId": 1599412416, "cloudStyleName": null },
+      "shy": { "engineStyleId": 1599412416, "cloudStyleName": null },
+      "sulky": { "engineStyleId": 1599412416, "cloudStyleName": null },
+      "sad": { "engineStyleId": 1599412416, "cloudStyleName": null },
+      "surprised": { "engineStyleId": 1599412416, "cloudStyleName": null },
+      "calm": { "engineStyleId": 1599412416, "cloudStyleName": null }
+    }
+  }
+}

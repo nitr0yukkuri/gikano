@@ -3,7 +3,8 @@ import { ChevronRight, Heart, Send, Sparkles } from 'lucide-react'
 import type { Character } from './characters'
 import type { useConversation } from './use-conversation'
 import type { useDialogueReveal } from './use-dialogue-reveal'
-import { CharacterStage } from './CharacterStage'
+import { CharacterStage, type StageAvatarProps } from './CharacterStage'
+import { MessageText } from './MessageText'
 
 type Props = {
   active: Character
@@ -12,9 +13,11 @@ type Props = {
   endRef: RefObject<HTMLDivElement | null>
   chatPinnedRef: RefObject<boolean>
   onChangeCharacter: () => void
+  avatar?: StageAvatarProps
+  onComposerFocus?: (focused: boolean) => void
 }
 
-export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter }: Props) {
+export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus }: Props) {
   const activeId = active.id
   const { conversations, affinities, errors, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText } = conversation
   const hasUnvalidated = conversations[activeId].some((message) => message.pendingValidation)
@@ -26,7 +29,7 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
   function chooseReply(choice: string) { void sendText(choice, 'choice') }
   return (
     <div className="conversation-layout" style={{ '--character-accent': active.accent } as CSSProperties}>
-      <CharacterStage character={active} affinity={affinities[activeId]} />
+      <CharacterStage character={active} affinity={affinities[activeId]} avatar={avatar} />
       <section className="chat-panel" aria-label={`${active.name}との会話`}>
         <header className="chat-header">
           <div className="chat-identity"><img src={active.image} alt="" /><div><span className="chat-overline"><Heart size={10} fill="currentColor" aria-hidden="true" /> ふたりの会話</span><h1>{active.name}</h1></div></div>
@@ -42,7 +45,7 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
               {message.role === 'character' && <img className="message-avatar" src={active.image} alt="" />}
               <div className="message-body">
                 <span className="message-name">{message.role === 'character' ? active.name : 'あなた'}</span>
-                <p className={activeReveal?.messageIndex === index && reveal.isRevealing ? 'is-revealing' : undefined} aria-hidden={activeReveal?.messageIndex === index && reveal.isRevealing || undefined} onClick={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.showAll : undefined}>{activeReveal?.messageIndex === index ? reveal.text : message.text}{activeReveal?.messageIndex === index && reveal.isRevealing && <span className="reveal-remaining">{reveal.remaining}</span>}</p>
+                <p className={activeReveal?.messageIndex === index && reveal.isRevealing ? 'is-revealing' : undefined} aria-hidden={activeReveal?.messageIndex === index && reveal.isRevealing || undefined} onClick={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.showAll : undefined}><MessageText text={message.text} shown={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.text.length : undefined} /></p>
                 {message.pendingValidation && <span className="message-unsaved">未保存</span>}
                 {activeReveal?.messageIndex === index && reveal.isRevealing && <button type="button" className="reveal-all" onClick={reveal.showAll}>すべて表示</button>}
               </div>
@@ -60,7 +63,7 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
           {!pending && hasUnvalidated && <p className="retry-unsaved">{latestMessage?.role === 'user' && latestMessage.pendingValidation ? 'この発言は再読み込みすると消えます。' : '未確認の発言は再読み込みすると消えます。必要ならコピーして再送してください。'}</p>}
           <form className="composer" onSubmit={sendMessage}>
             <label className="sr-only" htmlFor="message">メッセージ</label>
-            <input id="message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={500} placeholder="メッセージを入力…" autoComplete="off" />
+            <input id="message" value={draft} onChange={(event) => setDraft(event.target.value)} onFocus={() => onComposerFocus?.(true)} onBlur={() => onComposerFocus?.(false)} maxLength={500} placeholder="メッセージを入力…" autoComplete="off" />
             <button type="submit" disabled={pending || !draft.trim()}><Send size={17} aria-hidden="true" /> <span>送信</span></button>
           </form>
         </div>

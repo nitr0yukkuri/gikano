@@ -2,16 +2,20 @@ import type { CSSProperties } from 'react'
 import { Heart } from 'lucide-react'
 import affinityPolicy from '../shared/affinity-policy.json'
 import type { Character } from './characters'
+import { AvatarView } from './avatar/AvatarView'
+import { StageInteraction } from './StageInteraction'
+import type { AvatarBinding } from './avatar/use-avatar-director'
 
 const initialAffinity = affinityPolicy.initial
 
-export function CharacterStage({ character, affinity }: { character: Character; affinity: number | null }) {
+export type StageAvatarProps = { binding: AvatarBinding; reduceMotion: boolean; voiceError: string }
+
+export function CharacterStage({ character, affinity, avatar }: { character: Character; affinity: number | null; avatar?: StageAvatarProps }) {
   const value = affinity ?? initialAffinity
   const percentage = (value - affinityPolicy.min) / (affinityPolicy.max - affinityPolicy.min) * 100
   const style = { '--character-accent': character.accent, '--stage-background': character.stage ? `url("${character.stage.background}")` : undefined } as CSSProperties
   return <section className={`stage ${character.stage ? 'stage--scene' : ''}`} style={style} aria-label={`${character.name}の表示`}>
     <div className="stage-top">
-      <span className="stage-badge"><span /> {character.name}</span>
       <div
         className="affinity"
         role="meter"
@@ -25,6 +29,21 @@ export function CharacterStage({ character, affinity }: { character: Character; 
         <div className="affinity-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
       </div>
     </div>
-    <div className="stage-image"><img key={character.id} src={character.stage?.image ?? character.image} alt={`${character.name}のキャラクターイメージ`} /></div>
+    <StageInteraction
+      key={character.id}
+      characterName={character.name}
+      canRotate={Boolean(character.avatar && avatar)}
+      reduceMotion={avatar?.reduceMotion ?? false}
+      onPet={(x, y, width, height) => avatar ? avatar.binding.pet(x, y, width, height) : y < height * 0.32}
+      onRotate={(radians) => avatar ? avatar.binding.rotate(radians) : false}
+    >
+      {(() => {
+        const image = <img key={character.id} src={character.stage?.image ?? character.image} alt={`${character.name}のキャラクターイメージ`} />
+        return character.avatar && avatar
+          ? <AvatarView key={character.id} character={character} binding={avatar.binding} reduceMotion={avatar.reduceMotion} fallback={image} />
+          : image
+      })()}
+    </StageInteraction>
+    {avatar?.voiceError && character.avatar?.voice && <p className="stage-voice-error" role="status">声: {avatar.voiceError}</p>}
   </section>
 }

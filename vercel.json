@@ -7,6 +7,10 @@
     "api/chat.mjs": {
       "includeFiles": "shared/*.json",
       "maxDuration": 60
+    },
+    "api/tts.mjs": {
+      "includeFiles": "shared/*.json",
+      "maxDuration": 60
     }
   }
 }

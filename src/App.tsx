@@ -9,6 +9,7 @@ import { useConversation } from './use-conversation'
 import { CharacterPage, ProfilePage } from './CharacterPages'
 import { ChatPage } from './ChatPage'
 import { SettingsPage } from './SettingsPage'
+import { useAvatarDirector } from './avatar/use-avatar-director'
 
 function App() {
   const [page, setPage] = useState<Page>('chat')
@@ -26,8 +27,22 @@ function App() {
   const chatPinnedRef = useRef(true)
   const active = characters.find((character) => character.id === activeId)!
   const selected = characters.find((character) => character.id === selectedId)!
-  const conversation = useConversation(activeId, active, reveal, chatPinnedRef, storage, reportStorage)
+  const avatarEvents = useRef<ReturnType<typeof useAvatarDirector>['events']>({})
+  const conversation = useConversation(activeId, active, reveal, chatPinnedRef, storage, reportStorage, {
+    onSend: (id) => avatarEvents.current.onSend?.(id),
+    onReply: (id, reply) => avatarEvents.current.onReply?.(id, reply),
+    onError: (id) => avatarEvents.current.onError?.(id),
+  })
   const { conversations, announcement } = conversation
+  const activeMessages = conversations[activeId]
+  const director = useAvatarDirector({
+    active,
+    voiceEnabled: preferences.voice,
+    reveal,
+    greeting: activeMessages.length === 1 && activeMessages[0].role === 'character' ? activeMessages[0].text : null,
+    onChat: page === 'chat',
+  })
+  avatarEvents.current = director.events
   const hiddenUnsaved = characters.filter((character) => (page !== 'chat' || character.id !== activeId) && conversations[character.id].some((message) => message.pendingValidation))
   const hasStorageErrors = Object.values(storageErrors).some((result) => result && result !== 'ok')
   const hasStorageConflict = Object.values(storageErrors).includes('conflict')
@@ -76,7 +91,7 @@ function App() {
       </aside>
       <main id="main-content" className={`main main--${page} ${hiddenUnsaved.length ? 'main--has-unsaved' : ''}`}>
         {hiddenUnsaved.length > 0 && <div className="unsaved-global" role="status">{hiddenUnsaved.map((character) => character.name).join('・')}に未保存の発言があります。再読み込みすると消えます。<button type="button" onClick={() => { setActiveId(hiddenUnsaved[0].id); setSelectedId(hiddenUnsaved[0].id); setPage('chat') }}>会話を確認</button></div>}
-        {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} />}
+        {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={{ binding: director.binding, reduceMotion: preferences.reduceMotion || systemReducedMotion, voiceError: director.voiceError }} onComposerFocus={director.setComposerFocus} />}
         {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => setPage('profile')} />}
         {page === 'profile' && <ProfilePage selected={selected} onBack={() => setPage('characters')} onStart={startConversation} />}
         {page === 'settings' && <SettingsPage preferences={preferences} onChange={setPreferences} onChat={() => setPage('chat')} />}

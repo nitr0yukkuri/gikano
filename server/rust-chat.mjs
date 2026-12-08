@@ -1,4 +1,4 @@
-import { affinityPolicy, chatLimits, readProfiles } from './chat-config.mjs'
+import { affinityPolicy, avatarCues, chatLimits, readProfiles } from './chat-config.mjs'
 import { requestCharacterReply } from './deepseek-client.mjs'
 import { shouldSuppressAffinity } from './affinity-guard.mjs'
 export { affinityStage, buildSystemPrompt } from './character-prompt.mjs'
@@ -91,7 +91,12 @@ export function characterChatMiddleware(apiKey, request = fetch, { deployment = 
       const choices = !greetingOnly && Array.isArray(result.choices)
         ? [...new Set(result.choices.filter((choice) => typeof choice === 'string').map((choice) => choice.trim()).filter((choice) => choice.length > 0 && choice.length <= 30 && !/[\r\n]/.test(choice)))].slice(0, 3)
         : []
-      return reply(200, { text: result.text.trim(), affinityDelta, choices })
+      // Optional cues for the 3D character and voice; unknown values are dropped.
+      const cues = {
+        ...(avatarCues.gestures.includes(result.gesture) ? { gesture: result.gesture } : {}),
+        ...(avatarCues.emotions.includes(result.emotion) ? { emotion: result.emotion } : {}),
+      }
+      return reply(200, { text: result.text.trim(), affinityDelta, choices, ...cues })
     } catch {
       return reply(502, { error: '通信に失敗しました。接続を確認して、もう一度お試しください。' })
     }
