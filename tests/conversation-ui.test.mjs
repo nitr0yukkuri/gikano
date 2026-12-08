@@ -523,3 +523,35 @@ test('existing Rust affinity and saved conversations are restored', async () => 
   assert.equal(screen.getByRole('meter', { name: 'Rustへの好感度' }).getAttribute('aria-valuenow'), '54')
   await waitFor(() => assert.equal(JSON.parse(localStorage.getItem('gikano.affinities.v1')).rust, 54))
 })
+
+test('reaching an affinity milestone plays its memory once and keeps it on the profile', async () => {
+  const milestones = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../shared/affinity-milestones.json', import.meta.url), 'utf8'))
+  const first = milestones.rust[0]
+  localStorage.setItem('gikano.affinities.v1', JSON.stringify({ rust: first.at - 2, javascript: 35, c: 35, assembly: 35 }))
+  globalThis.fetch = async () => response('ありがとう。', 4)
+  renderApp()
+  assert.ok(screen.getByText(/次の思い出まで/))
+  await act(async () => { submit('いつもありがとう') })
+  await screen.findByText(first.line, {}, { timeout: 3000 })
+  assert.ok(screen.getAllByText(new RegExp(`思い出「${first.title}」`)).length > 0)
+  assert.deepEqual(JSON.parse(localStorage.getItem('gikano.memories.v1')).rust, [first.at])
+  const saved = JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust
+  assert.equal(saved.at(-1).event, first.title)
+  assert.equal(saved.filter((message) => message.event === first.title).length, 1)
+
+  // The profile lists it as unlocked and the rest as locked.
+  fireEvent.click(screen.getAllByRole('button', { name: /キャラ/ })[0])
+  fireEvent.click(screen.getByRole('button', { name: /紹介を見る/ }))
+  assert.ok(screen.getByText(`「${first.title}」`))
+  assert.ok(screen.getByText(new RegExp(`好感度 ${milestones.rust[1].at} で解放`)))
+})
+
+test('memories already reached before this version unlock quietly without a scene', async () => {
+  const milestones = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../shared/affinity-milestones.json', import.meta.url), 'utf8'))
+  localStorage.setItem('gikano.affinities.v1', JSON.stringify({ rust: 62, javascript: 35, c: 35, assembly: 35 }))
+  renderApp()
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)) })
+  assert.deepEqual(JSON.parse(localStorage.getItem('gikano.memories.v1')).rust, [40, 60])
+  assert.equal(screen.queryByText(milestones.rust[0].line), null)
+  assert.ok(screen.getByText(/次の思い出まで/))
+})

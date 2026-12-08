@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
-import { ArrowLeft, Check, ChevronRight, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Lock, MessageCircle, Sparkles } from 'lucide-react'
 import { characters, type Character, type CharacterId } from './characters'
+import { milestonesFor } from './memories'
 
 export function CharacterPage({ selectedId, onSelect, onProfile }: { selectedId: CharacterId; onSelect: (id: CharacterId) => void; onProfile: () => void }) {
   return (
@@ -20,7 +21,7 @@ export function CharacterPage({ selectedId, onSelect, onProfile }: { selectedId:
   )
 }
 
-export function ProfilePage({ selected, onBack, onStart }: { selected: Character; onBack: () => void; onStart: () => void }) {
+export function ProfilePage({ selected, affinity, memories = [], onBack, onStart }: { selected: Character; affinity?: number; memories?: number[]; onBack: () => void; onStart: () => void }) {
   return (
     <section className="page-content profile-page">
       <button className="back-link" onClick={onBack}><ArrowLeft size={16} /> キャラ一覧に戻る</button>
@@ -31,6 +32,12 @@ export function ProfilePage({ selected, onBack, onStart }: { selected: Character
           <p className="profile-quote">「{selected.quote}」</p>
           <p className="profile-introduction">{selected.introduction}</p>
           <div className="profile-topics"><h2>こんな話ができるかも</h2><ul>{selected.topics.map((topic) => <li key={topic}>{topic}</li>)}</ul></div>
+          <div className="profile-memories">
+            <h2><Sparkles size={15} aria-hidden="true" /> 思い出 <span>{memories.length} / {milestonesFor(selected.id).length}</span></h2>
+            <ol>{milestonesFor(selected.id).map((milestone) => memories.includes(milestone.at)
+              ? <li key={milestone.at} className="is-unlocked"><strong>「{milestone.title}」</strong><p>{milestone.line}</p></li>
+              : <li key={milestone.at}><Lock size={13} aria-hidden="true" /> 好感度 {milestone.at} で解放{affinity !== undefined && affinity < milestone.at ? `（あと ${milestone.at - affinity}）` : ''}</li>)}</ol>
+          </div>
           <button className="primary-button profile-start" onClick={onStart}><MessageCircle size={18} /> この子と話す <ChevronRight size={17} /></button>
         </div>
       </div>

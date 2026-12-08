@@ -1,10 +1,11 @@
-import type { CSSProperties, FormEvent, RefObject } from 'react'
-import { ChevronRight, Heart, Send, Sparkles } from 'lucide-react'
+import { useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
+import { ChevronRight, Heart, ScrollText, Send, Sparkles } from 'lucide-react'
 import type { Character } from './characters'
 import type { useConversation } from './use-conversation'
 import type { useDialogueReveal } from './use-dialogue-reveal'
 import { CharacterStage, type StageAvatarProps } from './CharacterStage'
 import { MessageText } from './MessageText'
+import type { MemoryCard } from './use-memories'
 
 type Props = {
   active: Character
@@ -15,9 +16,11 @@ type Props = {
   onChangeCharacter: () => void
   avatar?: StageAvatarProps
   onComposerFocus?: (focused: boolean) => void
+  memories?: number[]
+  memoryCard?: MemoryCard | null
 }
 
-export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus }: Props) {
+export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus, memories, memoryCard }: Props) {
   const activeId = active.id
   const { conversations, affinities, errors, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText } = conversation
   const hasUnvalidated = conversations[activeId].some((message) => message.pendingValidation)
@@ -27,13 +30,21 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
     if (text) void sendText(text)
   }
   function chooseReply(choice: string) { void sendText(choice, 'choice') }
+  // Novel-style window: show the latest exchange; earlier lines are in the log.
+  const [logOpen, setLogOpen] = useState(false)
+  const messages = conversations[activeId]
+  const lastUser = messages.map((message) => message.role).lastIndexOf('user')
+  const firstCurrent = Math.max(0, lastUser)
   return (
-    <div className="conversation-layout" style={{ '--character-accent': active.accent } as CSSProperties}>
-      <CharacterStage character={active} affinity={affinities[activeId]} avatar={avatar} />
+    <div className={`conversation-layout conversation-layout--novel ${logOpen ? 'is-log-open' : ''}`} style={{ '--character-accent': active.accent } as CSSProperties}>
+      <CharacterStage character={active} affinity={affinities[activeId]} avatar={avatar} memories={memories} memoryCard={memoryCard} />
       <section className="chat-panel" aria-label={`${active.name}との会話`}>
         <header className="chat-header">
           <div className="chat-identity"><img src={active.image} alt="" /><div><span className="chat-overline"><Heart size={10} fill="currentColor" aria-hidden="true" /> ふたりの会話</span><h1>{active.name}</h1></div></div>
-          <button className="change-character" onClick={onChangeCharacter}>相手を選ぶ <ChevronRight size={15} /></button>
+          <div className="chat-actions">
+            <button type="button" className="log-toggle" aria-pressed={logOpen} onClick={() => { chatPinnedRef.current = true; setLogOpen((open) => !open) }}><ScrollText size={14} aria-hidden="true" /> {logOpen ? 'ログを閉じる' : 'ログ'}</button>
+            <button className="change-character" onClick={onChangeCharacter}>相手を選ぶ <ChevronRight size={15} /></button>
+          </div>
         </header>
         <div className="chat-messages" aria-label="会話の履歴" onScroll={(event) => {
           const element = event.currentTarget
@@ -41,10 +52,11 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
         }}>
           <div className="conversation-start"><span /> <Heart size={11} aria-hidden="true" /> ふたりの時間 <span /></div>
           {conversations[activeId].map((message, index) => (
-            <div key={`${index}-${message.role}`} className={`message message--${message.role}`}>
+            <div key={`${index}-${message.role}`} className={`message message--${message.role}${index < firstCurrent ? ' message--past' : ''}${index === messages.length - 1 ? ' message--latest' : ''}${message.event ? ' message--event' : ''}`}>
               {message.role === 'character' && <img className="message-avatar" src={active.image} alt="" />}
               <div className="message-body">
                 <span className="message-name">{message.role === 'character' ? active.name : 'あなた'}</span>
+                {message.event && <span className="message-event"><Sparkles size={11} aria-hidden="true" /> 思い出「{message.event}」</span>}
                 <p className={activeReveal?.messageIndex === index && reveal.isRevealing ? 'is-revealing' : undefined} aria-hidden={activeReveal?.messageIndex === index && reveal.isRevealing || undefined} onClick={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.showAll : undefined}><MessageText text={message.text} shown={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.text.length : undefined} /></p>
                 {message.pendingValidation && <span className="message-unsaved">未保存</span>}
                 {activeReveal?.messageIndex === index && reveal.isRevealing && <button type="button" className="reveal-all" onClick={reveal.showAll}>すべて表示</button>}

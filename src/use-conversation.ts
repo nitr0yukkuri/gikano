@@ -134,5 +134,17 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     }
   }
 
-  return { conversations, affinities, errors, announcement, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText }
+  /** Adds a memory scene line from the character (it keeps the previous reply's choices). */
+  function addEventMessage(characterId: CharacterId, text: string, title: string) {
+    const current = conversations[characterId]
+    const last = current.at(-1)
+    const carried = last?.role === 'character' ? last.choices : undefined
+    if (activeIdRef.current === characterId) {
+      reveal.start(characterId, current.length, text)
+      setAnnouncement(`思い出「${title}」: ${text}`)
+    }
+    setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'character', text, event: title, validated: true, ...(carried?.length ? { choices: carried } : {}) }] }))
+  }
+
+  return { conversations, affinities, errors, announcement, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText, addEventMessage }
 }
