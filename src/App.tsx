@@ -10,6 +10,7 @@ import { CharacterPage, ProfilePage } from './CharacterPages'
 import { ChatPage } from './ChatPage'
 import { SettingsPage } from './SettingsPage'
 import { useAvatarDirector } from './avatar/use-avatar-director'
+import { useMemories } from './use-memories'
 
 function App() {
   const [page, setPage] = useState<Page>('chat')
@@ -43,6 +44,17 @@ function App() {
     onChat: page === 'chat',
   })
   avatarEvents.current = director.events
+  const memoryState = useMemories({
+    storage,
+    reportStorage,
+    affinities: conversation.affinities,
+    activeId,
+    onChat: page === 'chat',
+    busy: conversation.pending || reveal.isRevealing,
+    reduceMotion: preferences.reduceMotion || systemReducedMotion,
+    addEventMessage: conversation.addEventMessage,
+    playMemory: director.playMemory,
+  })
   const hiddenUnsaved = characters.filter((character) => (page !== 'chat' || character.id !== activeId) && conversations[character.id].some((message) => message.pendingValidation))
   const hasStorageErrors = Object.values(storageErrors).some((result) => result && result !== 'ok')
   const hasStorageConflict = Object.values(storageErrors).includes('conflict')
@@ -72,6 +84,7 @@ function App() {
     if (storageErrors.character && storageErrors.character !== 'ok') reportStorage('character', saveActiveCharacter(storage, activeId))
     if (storageErrors.conversations && storageErrors.conversations !== 'ok') reportStorage('conversations', saveConversations(storage, conversations))
     if (storageErrors.affinities && storageErrors.affinities !== 'ok') reportStorage('affinities', save(storage, 'gikano.affinities.v1', conversation.affinities))
+    if (storageErrors.memories && storageErrors.memories !== 'ok') reportStorage('memories', save(storage, 'gikano.memories.v1', memoryState.memories))
   }
 
   return (
@@ -91,9 +104,9 @@ function App() {
       </aside>
       <main id="main-content" className={`main main--${page} ${hiddenUnsaved.length ? 'main--has-unsaved' : ''}`}>
         {hiddenUnsaved.length > 0 && <div className="unsaved-global" role="status">{hiddenUnsaved.map((character) => character.name).join('・')}に未保存の発言があります。再読み込みすると消えます。<button type="button" onClick={() => { setActiveId(hiddenUnsaved[0].id); setSelectedId(hiddenUnsaved[0].id); setPage('chat') }}>会話を確認</button></div>}
-        {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={{ binding: director.binding, reduceMotion: preferences.reduceMotion || systemReducedMotion, voiceError: director.voiceError }} onComposerFocus={director.setComposerFocus} />}
+        {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={{ binding: director.binding, reduceMotion: preferences.reduceMotion || systemReducedMotion, voiceError: director.voiceError }} onComposerFocus={director.setComposerFocus} memories={memoryState.memories[activeId]} memoryCard={memoryState.card?.characterId === activeId ? memoryState.card : null} />}
         {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => setPage('profile')} />}
-        {page === 'profile' && <ProfilePage selected={selected} onBack={() => setPage('characters')} onStart={startConversation} />}
+        {page === 'profile' && <ProfilePage selected={selected} affinity={conversation.affinities[selectedId]} memories={memoryState.memories[selectedId]} onBack={() => setPage('characters')} onStart={startConversation} />}
         {page === 'settings' && <SettingsPage preferences={preferences} onChange={setPreferences} onChat={() => setPage('chat')} />}
       </main>
       <nav className="mobile-nav" aria-label="画面を切り替える">

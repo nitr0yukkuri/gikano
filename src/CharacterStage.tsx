@@ -4,13 +4,15 @@ import affinityPolicy from '../shared/affinity-policy.json'
 import type { Character } from './characters'
 import { AvatarView } from './avatar/AvatarView'
 import { StageInteraction } from './StageInteraction'
+import { milestonesFor, nextMilestone } from './memories'
+import type { MemoryCard } from './use-memories'
 import type { AvatarBinding } from './avatar/use-avatar-director'
 
 const initialAffinity = affinityPolicy.initial
 
 export type StageAvatarProps = { binding: AvatarBinding; reduceMotion: boolean; voiceError: string }
 
-export function CharacterStage({ character, affinity, avatar }: { character: Character; affinity: number | null; avatar?: StageAvatarProps }) {
+export function CharacterStage({ character, affinity, avatar, memories = [], memoryCard = null }: { character: Character; affinity: number | null; avatar?: StageAvatarProps; memories?: number[]; memoryCard?: MemoryCard | null }) {
   const value = affinity ?? initialAffinity
   const percentage = (value - affinityPolicy.min) / (affinityPolicy.max - affinityPolicy.min) * 100
   const style = { '--character-accent': character.accent, '--stage-background': character.stage ? `url("${character.stage.background}")` : undefined } as CSSProperties
@@ -26,7 +28,14 @@ export function CharacterStage({ character, affinity, avatar }: { character: Cha
         aria-valuetext={affinity === null ? `表示例 ${value} / ${affinityPolicy.max}` : `${value} / ${affinityPolicy.max}`}
       >
         <div className="affinity-label"><span><Heart size={13} aria-hidden="true" /> 好感度</span>{affinity !== null && <span>{affinity}</span>}</div>
-        <div className="affinity-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
+        <div className="affinity-track" aria-hidden="true">
+          <span style={{ width: `${percentage}%` }} />
+          {milestonesFor(character.id).map((milestone) => <i key={milestone.at} className={memories.includes(milestone.at) ? 'is-unlocked' : undefined} style={{ left: `${(milestone.at - affinityPolicy.min) / (affinityPolicy.max - affinityPolicy.min) * 100}%` }} />)}
+        </div>
+        {(() => {
+          const next = nextMilestone(character.id, memories)
+          return <p className="affinity-next">{next ? <>次の思い出まで あと <strong>{Math.max(0, next.at - value)}</strong></> : 'すべての思い出を解放'}</p>
+        })()}
       </div>
     </div>
     <StageInteraction
@@ -44,6 +53,10 @@ export function CharacterStage({ character, affinity, avatar }: { character: Cha
           : image
       })()}
     </StageInteraction>
+    {memoryCard && <div className="memory-card" role="status">
+      <span>✦ 思い出 {memoryCard.index + 1} / {memoryCard.total} を解放 ✦</span>
+      <strong>「{memoryCard.title}」</strong>
+    </div>}
     {avatar?.voiceError && character.avatar?.voice && <p className="stage-voice-error" role="status">声: {avatar.voiceError}</p>}
   </section>
 }

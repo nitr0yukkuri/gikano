@@ -280,9 +280,10 @@ export class AvatarStage {
       this.renderer.setSize(width, height, false)
       const aspect = width / height
       this.camera.aspect = aspect
-      // Tall stage: from the knees up. Wide, short stage (phones): head and chest.
-      const visible = aspect < 0.9 ? 1.25 : aspect < 1.5 ? 0.95 : 0.7
-      const centerY = aspect < 0.9 ? 1.02 : aspect < 1.5 ? 1.12 : 1.22
+      // The dialogue window covers the lower part of the stage, so keep the
+      // face in the upper third. Tall phone screens: head to waist.
+      const visible = aspect < 0.9 ? 1.1 : aspect < 1.5 ? 0.95 : 0.7
+      const centerY = aspect < 0.9 ? 1.19 : aspect < 1.5 ? 1.12 : 1.22
       const distance = (visible / 2) / Math.tan(deg(this.camera.fov / 2))
       this.camera.position.set(0, centerY + 0.03, distance)
       this.camera.lookAt(0, centerY, 0)

@@ -110,6 +110,15 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
     },
   }), [speak])
 
+  /** A memory scene: a shy or happy gesture and the line in a gentle voice. */
+  const playMemory = useCallback((characterId: CharacterId, text: string, index: number) => {
+    const stage = stageFor(characterId)
+    stage?.setThinking(false)
+    stage?.play([index % 2 === 0 ? 'Shy' : 'Happy'])
+    const character = activeRef.current
+    if (character.id === characterId) speak(character, text, 'shy', true)
+  }, [speak])
+
   const setComposerFocus = useCallback((focused: boolean) => {
     stageRef.current?.stage.setListening(focused)
   }, [])
@@ -130,5 +139,5 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
   useEffect(() => { voicePlayer.stop() }, [active.id, onChat, voiceEnabled])
   useEffect(() => { setVoiceError('') }, [active.id, voiceEnabled])
 
-  return { binding, events, setComposerFocus, voiceError }
+  return { binding, events, setComposerFocus, playMemory, voiceError }
 }

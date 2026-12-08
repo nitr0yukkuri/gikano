@@ -1,8 +1,9 @@
 import { characters, type CharacterId } from './characters'
 import affinityPolicy from '../shared/affinity-policy.json'
 import type { Conversations, Message, Preferences, StorageResult } from './types'
+import { milestonesFor, type Memories } from './memories'
 
-const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1'] as const
+const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1'] as const
 
 // Compare against the version this tab loaded or last saved. Do not overwrite
 // data changed elsewhere, or data that could not be read at startup.
@@ -110,4 +111,20 @@ export function saveConversations(store: StorageStore, conversations: Conversati
     id, messages.filter((message) => !message.pendingValidation),
   ]))
   return save(store, 'gikano.conversations.v1', safe)
+}
+
+/** Unlocked memories per character; unknown thresholds and broken data are ignored. */
+export function readMemories(store: StorageStore): Memories {
+  const memories = Object.fromEntries(characters.map((character) => [character.id, [] as number[]])) as Memories
+  try {
+    const saved: unknown = JSON.parse(store.read('gikano.memories.v1') ?? 'null')
+    if (typeof saved === 'object' && saved !== null) {
+      for (const character of characters) {
+        const value = (saved as Record<string, unknown>)[character.id]
+        const known = new Set(milestonesFor(character.id).map((milestone) => milestone.at))
+        if (Array.isArray(value)) memories[character.id] = [...new Set(value.filter((at): at is number => typeof at === 'number' && known.has(at)))].sort((a, b) => a - b)
+      }
+    }
+  } catch { /* Keep nothing unlocked if storage is unavailable or invalid. */ }
+  return memories
 }
