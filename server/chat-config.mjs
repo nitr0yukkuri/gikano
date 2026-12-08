@@ -13,3 +13,5 @@ export function readProfiles() {
 
 export const affinityPolicy = readSharedJson('affinity-policy.json')
 export const chatLimits = readSharedJson('chat-limits.json')
+export const avatarCues = readSharedJson('avatar-cues.json')
+export const voiceConfig = readSharedJson('voice-config.json')

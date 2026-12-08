@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CharacterId } from './characters'
 
 type Playback = { characterId: CharacterId; messageIndex: number; parts: string[] }
@@ -10,14 +10,32 @@ function splitGraphemes(text: string): string[] {
   return Array.from(text)
 }
 
+function baseDelay(previous: string, next: string) {
+  return /[。！？!?\n]/u.test(previous) ? 160 : /[、，,]/u.test(previous) ? 85 : previous === '…' && next !== '…' ? 120 : 35
+}
+
 export function useDialogueReveal(reduceMotion: boolean) {
   const [playback, setPlayback] = useState<Playback | null>(null)
   const [count, setCount] = useState(0)
+  // Stretches the reveal so it ends with the character's voice.
+  const [scale, setScale] = useState(1)
+  const latest = useRef({ playback, count })
+  latest.current = { playback, count }
 
   function start(characterId: CharacterId, messageIndex: number, text: string) {
     const parts = splitGraphemes(text)
     setPlayback({ characterId, messageIndex, parts })
     setCount(reduceMotion ? parts.length : Math.min(1, parts.length))
+    setScale(1)
+  }
+
+  /** Match the remaining reveal to the length of the voice that just started. */
+  function pace(durationMs: number) {
+    const { playback: current, count: shown } = latest.current
+    if (!current || shown >= current.parts.length || !(durationMs > 0)) return
+    let estimate = 0
+    for (let index = shown; index < current.parts.length; index += 1) estimate += baseDelay(current.parts[index - 1] ?? '', current.parts[index] ?? '')
+    if (estimate > 0) setScale(Math.max(0.6, Math.min(3, (durationMs * 0.92) / estimate)))
   }
 
   function showAll() {
@@ -32,10 +50,10 @@ export function useDialogueReveal(reduceMotion: boolean) {
     }
     const previous = playback.parts[count - 1] ?? ''
     const next = playback.parts[count] ?? ''
-    const delay = /[。！？!?\n]/u.test(previous) ? 160 : /[、，,]/u.test(previous) ? 85 : previous === '…' && next !== '…' ? 120 : 35
+    const delay = Math.round(baseDelay(previous, next) * scale)
     const timer = window.setTimeout(() => setCount((value) => Math.min(playback.parts.length, value + 1)), delay)
     return () => window.clearTimeout(timer)
-  }, [playback, count, reduceMotion])
+  }, [playback, count, reduceMotion, scale])
 
   return {
     playback,
@@ -44,6 +62,7 @@ export function useDialogueReveal(reduceMotion: boolean) {
     isRevealing: !!playback && count < playback.parts.length,
     start,
     showAll,
+    pace,
   }
 }
 

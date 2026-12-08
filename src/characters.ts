@@ -3,6 +3,34 @@ import names from '../shared/character-names.json'
 
 export type CharacterId = keyof typeof profiles
 
+/** A 3D character (VRM) shown in place of the stage image, and its voice. */
+export interface AvatarConfig {
+  model: string
+  motionsBase: string
+  /** Face material and Blender "Generated" coordinates of the mouth (see rc_mouth.py). */
+  mouth?: {
+    material: string
+    boundsMin: [number, number, number]
+    boundsSize: [number, number, number]
+    center: [number, number, number]
+    radiusX: number
+    maxOpen: number
+    depthWindow: number
+    upper: number
+  }
+  /**
+   * Fabric materials (port of the Blender FAB_* nodes): non-metal parts get at
+   * least this roughness and weaker reflections, so clothes do not look glossy.
+   */
+  fabric?: { materials: string[]; minRoughness: number; reflection: number }
+  /**
+   * Clear coat (a glossy top layer) per material, matching the current Blender file.
+   * The exported VRM may carry older, glossier values; materials not listed use `default`.
+   */
+  clearcoat?: { default: number; materials?: Record<string, number> }
+  voice: boolean
+}
+
 export interface Character {
   id: CharacterId
   name: string
@@ -13,6 +41,7 @@ export interface Character {
   greeting: string
   openingChoices: string[]
   stage?: { image: string; background: string }
+  avatar?: AvatarConfig
   image: string
   accent: string
 }
@@ -31,7 +60,28 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
       '所有権って、恋愛に例えると？',
     ],
     image: '/characters/rust.png', accent: '#a6505b',
-    stage: { image: '/characters/rust-cutout.png', background: '/scene/study.png' },
+    stage: { image: '/characters/rust-cutout.png', background: '/scene/rust.webp' },
+    avatar: {
+      model: '/models/rust/rust.vrm',
+      motionsBase: '/models/rust/motions/',
+      mouth: {
+        material: 'Material_tripo_part_4',
+        boundsMin: [-0.5329408645629883, -0.2976531386375427, 0],
+        boundsSize: [1.0658165216445923, 0.5952808260917664, 1.5499999523162842],
+        center: [0.4994, 0.3740, 0.8519],
+        radiusX: 0.0080,
+        maxOpen: 0.0068,
+        depthWindow: 0.035,
+        upper: 0.30,
+      },
+      fabric: {
+        materials: ['0', '4', '5', '8', '9', '10', '11', '12', '13', '14', '15'].map((part) => `Material_tripo_part_${part}`),
+        minRoughness: 0.78,
+        reflection: 0.45,
+      },
+      clearcoat: { default: 0, materials: { Material_tripo_part_4: 0.15, Material_tripo_part_3: 0.08, Material_tripo_part_7: 0.08 } },
+      voice: true,
+    },
   },
   javascript: {
     id: 'javascript',
@@ -47,6 +97,7 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
       '今日も元気だね',
     ],
     image: '/characters/javascript.png', accent: '#b28a36',
+    stage: { image: '/characters/javascript-cutout.png', background: '/scene/javascript.webp' },
   },
   c: {
     id: 'c',
@@ -62,6 +113,7 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
       '隣に座ってもいい？',
     ],
     image: '/characters/c.png', accent: '#455a78',
+    stage: { image: '/characters/c-cutout.png', background: '/scene/c.webp' },
   },
   assembly: {
     id: 'assembly',
@@ -77,6 +129,7 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
       '君のことを知りたい',
     ],
     image: '/characters/assembly.png', accent: '#839d3c',
+    stage: { image: '/characters/assembly-cutout.png', background: '/scene/assembly.webp' },
   },
 }
 

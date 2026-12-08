@@ -14,7 +14,13 @@ const SHELL_PATHS = [
   '/characters/javascript.png',
   '/characters/c.png',
   '/characters/assembly.png',
-  '/scene/study.png',
+  '/characters/javascript-cutout.png',
+  '/characters/c-cutout.png',
+  '/characters/assembly-cutout.png',
+  '/scene/rust.webp',
+  '/scene/javascript.webp',
+  '/scene/c.webp',
+  '/scene/assembly.webp',
 ]
 
 self.addEventListener('install', (event) => {
@@ -86,7 +92,7 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  if (!/\.(?:js|css|png|svg|ico|webmanifest|woff2)$/.test(url.pathname)) return
+  if (!/\.(?:js|css|png|webp|svg|ico|webmanifest|woff2|vrm|vrma)$/.test(url.pathname)) return
   event.respondWith((async () => {
     const cached = await caches.match(request)
     if (cached) return cached

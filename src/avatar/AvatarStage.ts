@@ -1,0 +1,371 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm'
+import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, type VRMAnimation } from '@pixiv/three-vrm-animation'
+import type { AvatarConfig } from '../characters'
+import { motionNames, type MotionName } from './gestures'
+
+export type AvatarStageOptions = {
+  config: AvatarConfig
+  reduceMotion: boolean
+  /** True while the character is speaking (voice playing or line revealing). */
+  isTalking: () => boolean
+  /** 0..1 mouth opening for this frame. */
+  mouthLevel: (time: number) => number
+}
+
+const FADE = 0.3
+const deg = THREE.MathUtils.degToRad
+const sine = (time: number, period: number, phase = 0) => Math.sin((Math.PI * 2 * time) / period + phase)
+
+/**
+ * The 3D character on the chat stage: a VRM model, its .vrma motions, a
+ * talking layer driven by the voice, and the mouth painted on the face.
+ */
+export class AvatarStage {
+  private renderer: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(22, 1, 0.1, 20)
+  private timer = new THREE.Timer()
+  private environment: THREE.Texture | null = null
+  private vrm: VRM | null = null
+  private mixer: THREE.AnimationMixer | null = null
+  private actions = new Map<MotionName, THREE.AnimationAction>()
+  private current: THREE.AnimationAction | null = null
+  private oneShot = false
+  private queue: MotionName[] = []
+  private afterTalk: MotionName | null = null
+  private wasTalking = false
+  private talkWeight = 0
+  private thinking = false
+  private listening = false
+  private mouth = { value: 0 }
+  private yaw = 0
+  private yawTarget = 0
+  private lastTurnAt = -Infinity
+  private petLevel = 0
+  private petCount = 0
+  private lastPetAt = -Infinity
+  private lastReactionAt = -Infinity
+  private reactionIndex = 0
+  private headWorld = new THREE.Vector3()
+  private frame = 0
+  private disposed = false
+  private observer: ResizeObserver | null = null
+  private readonly onVisibility = () => { if (!document.hidden) this.timer.reset() }
+
+  constructor(private canvas: HTMLCanvasElement, private options: AvatarStageOptions) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    this.renderer.toneMapping = THREE.NeutralToneMapping
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    pmrem.dispose()
+    this.scene.environment = this.environment
+    this.scene.environmentIntensity = 0.75
+    const key = new THREE.DirectionalLight(0xfff4ec, 1.5)
+    key.position.set(-1.2, 2.2, 2.4)
+    const rim = new THREE.DirectionalLight(0xffe2e6, 0.8)
+    rim.position.set(1.4, 1.8, -1.6)
+    this.scene.add(key, rim, new THREE.HemisphereLight(0xffffff, 0xd9c8c0, 0.5))
+    this.timer.connect(document)
+    document.addEventListener('visibilitychange', this.onVisibility)
+  }
+
+  async load() {
+    const loader = new GLTFLoader()
+    loader.register((parser) => new VRMLoaderPlugin(parser))
+    loader.register((parser) => new VRMAnimationLoaderPlugin(parser))
+    const gltf = await loader.loadAsync(this.options.config.model)
+    const vrm = gltf.userData.vrm as VRM | undefined
+    if (!vrm) throw new Error('VRM model not found')
+    if (this.disposed) { VRMUtils.deepDispose(gltf.scene); return }
+    VRMUtils.removeUnnecessaryVertices(gltf.scene)
+    VRMUtils.combineSkeletons(gltf.scene)
+    vrm.scene.traverse((object) => { object.frustumCulled = false })
+    if (vrm.lookAt) {
+      // Lets .vrma clips drive the look direction without a console warning.
+      const proxy = new VRMLookAtQuaternionProxy(vrm.lookAt)
+      proxy.name = 'lookAtQuaternionProxy'
+      vrm.scene.add(proxy)
+    }
+    this.vrm = vrm
+    this.scene.add(vrm.scene)
+    this.patchMaterials()
+    this.mixer = new THREE.AnimationMixer(vrm.scene)
+    this.mixer.addEventListener('finished', (event) => this.onFinished(event.action as THREE.AnimationAction))
+
+    const loadMotion = async (name: MotionName) => {
+      const motion = await loader.loadAsync(`${this.options.config.motionsBase}${name}.vrma`)
+      const animation = (motion.userData.vrmAnimations as VRMAnimation[] | undefined)?.[0]
+      if (!animation || this.disposed || !this.vrm || !this.mixer) return
+      const clip = createVRMAnimationClip(animation, this.vrm)
+      clip.name = name
+      this.actions.set(name, this.mixer.clipAction(clip))
+    }
+    await loadMotion('Idle')
+    if (this.disposed) return
+    this.fadeTo('Idle', true, 0)
+    this.observeSize()
+    this.renderer.setAnimationLoop(() => this.update())
+    // The rest of the motions arrive in the background; until then the character idles.
+    void Promise.allSettled(motionNames.filter((name) => name !== 'Idle').map(loadMotion))
+  }
+
+  setReduceMotion(value: boolean) { this.options.reduceMotion = value }
+  setThinking(value: boolean) { this.thinking = value; if (!this.oneShot) this.fadeTo(this.baseMotion(), true) }
+  setListening(value: boolean) { this.listening = value; if (!this.oneShot) this.fadeTo(this.baseMotion(), true) }
+
+  /** Play gestures in order, then return to the base loop. */
+  play(names: MotionName[], afterTalk: MotionName | null = null) {
+    this.afterTalk = afterTalk
+    const available = this.options.reduceMotion ? [] : names.filter((name) => this.actions.has(name))
+    this.queue = available.slice(1)
+    if (available[0]) this.playOnce(available[0])
+    else if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
+  }
+
+  /** Turn the body around (radians); it turns back to the front after a while or when talking. */
+  rotateBy(radians: number) {
+    this.yawTarget = THREE.MathUtils.clamp(this.yawTarget + radians, -Math.PI, Math.PI)
+    this.lastTurnAt = performance.now()
+  }
+
+  /**
+   * Petting at a point on the canvas (CSS pixels). Returns whether it was on the head.
+   * Rubbing the head for a moment makes her react with a gesture.
+   */
+  pet(x: number, y: number) {
+    const now = performance.now()
+    const head = this.headOnScreen()
+    const onHead = head ? Math.hypot(x - head.x, y - head.y) < head.radius : false
+    this.petLevel = Math.min(1, this.petLevel + (onHead ? 0.35 : 0.15))
+    this.petCount = now - this.lastPetAt < 1500 ? this.petCount + (onHead ? 1 : 0.5) : (onHead ? 1 : 0.5)
+    this.lastPetAt = now
+    if (this.petCount >= 6 && now - this.lastReactionAt > 5000 && !this.oneShot && !this.options.isTalking() && !this.options.reduceMotion) {
+      const reaction: MotionName = (['Shy', 'Happy'] as const)[this.reactionIndex % 2]
+      this.reactionIndex += 1
+      this.lastReactionAt = now
+      this.petCount = 0
+      if (this.actions.has(reaction)) this.playOnce(reaction)
+    }
+    return onHead
+  }
+
+  private headOnScreen() {
+    const node = this.vrm?.humanoid.getNormalizedBoneNode('head')
+    if (!node) return null
+    node.getWorldPosition(this.headWorld)
+    this.headWorld.y += 0.08
+    const center = this.headWorld.clone().project(this.camera)
+    const edge = this.headWorld.clone().add(new THREE.Vector3(0.16, 0, 0)).project(this.camera)
+    const width = this.canvas.clientWidth
+    const height = this.canvas.clientHeight
+    const x = (center.x + 1) / 2 * width
+    return { x, y: (1 - center.y) / 2 * height, radius: Math.abs((edge.x + 1) / 2 * width - x) }
+  }
+
+  dispose() {
+    this.disposed = true
+    this.renderer.setAnimationLoop(null)
+    this.observer?.disconnect()
+    document.removeEventListener('visibilitychange', this.onVisibility)
+    this.timer.dispose()
+    this.mixer?.stopAllAction()
+    if (this.vrm) VRMUtils.deepDispose(this.vrm.scene)
+    this.environment?.dispose()
+    this.renderer.dispose()
+  }
+
+  private baseMotion(): MotionName {
+    if (this.options.isTalking()) return 'TalkShort'
+    if (this.thinking) return 'Think'
+    if (this.listening) return 'Listen'
+    return 'Idle'
+  }
+
+  private playOnce(name: MotionName) {
+    this.oneShot = true
+    if (!this.fadeTo(name, false)) this.onFinished(null)
+  }
+
+  private onFinished(action: THREE.AnimationAction | null) {
+    if (action && action !== this.current) return
+    const next = this.queue.shift()
+    if (next && this.actions.has(next)) { this.playOnce(next); return }
+    this.oneShot = false
+    this.fadeTo(this.baseMotion(), true)
+  }
+
+  private fadeTo(name: MotionName, loop: boolean, duration = FADE) {
+    const action = this.actions.get(name) ?? (loop ? this.actions.get('Idle') : undefined)
+    if (!action) return false
+    if (action === this.current && loop) return true
+    action.reset()
+    action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1)
+    action.clampWhenFinished = !loop
+    action.timeScale = this.options.reduceMotion && loop ? 0.6 : 1
+    action.enabled = true
+    action.setEffectiveWeight(1)
+    action.play()
+    if (this.current && this.current !== action) this.current.crossFadeTo(action, duration, false)
+    this.current = action
+    return true
+  }
+
+  private update() {
+    if (!this.vrm || !this.mixer) return
+    if (document.hidden) return
+    this.timer.update()
+    const delta = Math.min(this.timer.getDelta(), 0.1)
+    const time = this.timer.getElapsed()
+    this.frame += 1
+
+    const talking = this.options.isTalking()
+    if (talking !== this.wasTalking) {
+      this.wasTalking = talking
+      if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
+      if (!talking && this.afterTalk) {
+        const reaction = this.afterTalk
+        this.afterTalk = null
+        if (!this.options.reduceMotion && this.actions.has(reaction)) {
+          if (this.oneShot) this.queue.push(reaction)
+          else this.playOnce(reaction)
+        }
+      }
+    }
+    this.mixer.update(delta)
+
+    // Talking layer: small head and chest movement following the voice (from rc_say.py).
+    const level = this.options.mouthLevel(time)
+    this.talkWeight += ((talking ? 1 : 0) - this.talkWeight) * Math.min(1, delta * 4)
+    const amount = this.options.reduceMotion ? 0.4 : 1
+    const w = this.talkWeight * amount
+    this.addRotation('head', 3.2 * level * amount + 0.8 * sine(time, 1.7) * w, 2.0 * sine(time, 3.1, 1.1) * w, 1.2 * sine(time, 2.3, 0.4) * w)
+    this.addRotation('neck', 1.2 * level * amount, 0, 0)
+    this.addRotation('upperChest', 0.6 * level * amount, 1.2 * sine(time, 3.1, 0.6) * w, 0)
+    this.mouth.value += (level - this.mouth.value) * Math.min(1, delta * 18)
+
+    // Petting: a gentle head tilt that fades out.
+    this.petLevel = Math.max(0, this.petLevel - delta * 0.9)
+    const pet = this.petLevel * amount
+    if (pet > 0) {
+      this.addRotation('head', 5 * pet, 0, 8 * pet)
+      this.addRotation('neck', 2 * pet, 0, 2 * pet)
+    }
+
+    // Turning: back to the front when talking or after a few seconds.
+    if (talking || performance.now() - this.lastTurnAt > 6000) this.yawTarget = 0
+    this.yaw += (this.yawTarget - this.yaw) * Math.min(1, delta * 6)
+    this.vrm.scene.rotation.y = this.yaw
+
+    this.vrm.update(delta)
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  private addRotation(bone: 'head' | 'neck' | 'upperChest', x: number, y: number, z: number) {
+    const node = this.vrm?.humanoid.getNormalizedBoneNode(bone)
+    if (!node || (x === 0 && y === 0 && z === 0)) return
+    node.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(deg(x), deg(y), deg(z))))
+  }
+
+  private observeSize() {
+    const parent = this.canvas.parentElement
+    if (!parent) return
+    const resize = () => {
+      const width = Math.max(1, parent.clientWidth)
+      const height = Math.max(1, parent.clientHeight)
+      this.renderer.setSize(width, height, false)
+      const aspect = width / height
+      this.camera.aspect = aspect
+      // Tall stage: from the knees up. Wide, short stage (phones): head and chest.
+      const visible = aspect < 0.9 ? 1.25 : aspect < 1.5 ? 0.95 : 0.7
+      const centerY = aspect < 0.9 ? 1.02 : aspect < 1.5 ? 1.12 : 1.22
+      const distance = (visible / 2) / Math.tan(deg(this.camera.fov / 2))
+      this.camera.position.set(0, centerY + 0.03, distance)
+      this.camera.lookAt(0, centerY, 0)
+      this.camera.updateProjectionMatrix()
+    }
+    this.observer = new ResizeObserver(resize)
+    this.observer.observe(parent)
+    resize()
+  }
+
+  /**
+   * Material fixes the VRM export loses or carries over from older exports:
+   * clear coat, the mouth painted on the face (port of rc_mouth.py) and matte
+   * fabric (port of the Blender FAB_* nodes).
+   */
+  private patchMaterials() {
+    const { mouth, fabric, clearcoat } = this.options.config
+    if (!this.vrm) return
+    if (clearcoat) {
+      this.vrm.scene.traverse((object) => {
+        const mesh = object as THREE.Mesh
+        if (!mesh.isMesh) return
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          const physical = material as THREE.MeshPhysicalMaterial
+          if (!physical.isMeshPhysicalMaterial) continue
+          physical.clearcoat = clearcoat.materials?.[material.name] ?? clearcoat.default
+        }
+      })
+    }
+    if (!mouth && !fabric) return
+    const v3 = (value: [number, number, number]) => `vec3(${value.map((n) => n.toFixed(7)).join(', ')})`
+    const mouthGlsl = mouth ? `
+{
+  // glTF (x, y, z) -> Blender (x, -z, y), then Blender "Generated" coordinates.
+  vec3 gikanoMouthG = (vec3(vGikanoBind.x, -vGikanoBind.z, vGikanoBind.y) - ${v3(mouth.boundsMin)}) / ${v3(mouth.boundsSize)};
+  vec3 gikanoMouthC = ${v3(mouth.center)};
+  float gikanoOpen = clamp(uGikanoMouthOpen, 0.0, 1.0);
+  float gikanoRx = ${mouth.radiusX.toFixed(6)} * (0.75 + 0.30 * gikanoOpen);
+  float gikanoRz = max(gikanoOpen * ${mouth.maxOpen.toFixed(6)}, 1e-5);
+  float gikanoDz = gikanoMouthG.z - gikanoMouthC.z;
+  gikanoRz *= gikanoDz > 0.0 ? ${mouth.upper.toFixed(4)} : 1.0;
+  float gikanoNx = (gikanoMouthG.x - gikanoMouthC.x) / gikanoRx;
+  float gikanoNz = gikanoDz / gikanoRz;
+  gikanoNx *= clamp(-gikanoNz, 0.0, 1.0) * 0.35 + 1.0;
+  float gikanoD = gikanoNx * gikanoNx + gikanoNz * gikanoNz;
+  float gikanoMask = (1.0 - smoothstep(0.75, 1.0, gikanoD))
+    * step(abs(gikanoMouthG.y - gikanoMouthC.y), ${mouth.depthWindow.toFixed(5)})
+    * step(0.03, gikanoOpen);
+  float gikanoInner = 1.0 - smoothstep(-0.85, -0.40, gikanoNz);
+  vec3 gikanoColor = mix(vec3(0.08, 0.01, 0.018), vec3(0.60, 0.18, 0.20), gikanoInner);
+  diffuseColor.rgb = mix(diffuseColor.rgb, gikanoColor, gikanoMask);
+}
+` : ''
+    // Blender: roughness = mix(max(r, min), r, clamp(metallic * 2)); metal parts keep their shine.
+    const fabricGlsl = fabric ? `
+{
+  float gikanoCloth = 1.0 - clamp(metalnessFactor * 2.0, 0.0, 1.0);
+  roughnessFactor = mix(roughnessFactor, max(roughnessFactor, ${fabric.minRoughness.toFixed(3)}), gikanoCloth);
+}
+` : ''
+    const fabricNames = new Set(fabric?.materials ?? [])
+    this.vrm.scene.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.isMesh) return
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (material.userData.gikanoPatched) continue
+        const withMouth = Boolean(mouth && material.name === mouth.material)
+        const withFabric = Boolean(fabric && fabricNames.has(material.name))
+        if (!withMouth && !withFabric) continue
+        material.userData.gikanoPatched = true
+        const standard = material as THREE.MeshStandardMaterial
+        if (withFabric && fabric && 'envMapIntensity' in standard) standard.envMapIntensity = fabric.reflection
+        material.onBeforeCompile = (shader) => {
+          if (withMouth) {
+            shader.uniforms.uGikanoMouthOpen = this.mouth
+            shader.vertexShader = 'varying vec3 vGikanoBind;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGikanoBind = position;')
+            shader.fragmentShader = 'uniform float uGikanoMouthOpen;\nvarying vec3 vGikanoBind;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${mouthGlsl}`)
+          }
+          if (withFabric) shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${fabricGlsl}`)
+        }
+        material.customProgramCacheKey = () => `gikano-${withMouth ? 'mouth' : ''}-${withFabric ? 'fabric' : ''}`
+        material.needsUpdate = true
+      }
+    })
+  }
+}

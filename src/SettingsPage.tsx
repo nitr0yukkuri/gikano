@@ -7,7 +7,9 @@ export function SettingsPage({ preferences, onChange, onChat }: { preferences: P
     <header className="page-header"><span className="eyebrow eyebrow--line">PREFERENCES</span><h1>設定</h1></header>
     <div className="settings-list">
       <section className="settings-group"><h2>サウンド</h2>
-        <div className="setting-row setting-row--disabled"><div className="setting-label"><Volume2 /><div><strong>音声・BGM</strong><p>音声の追加後に設定できるようになります</p></div></div><span className="unavailable">準備中</span></div>
+        <div className="setting-row"><div className="setting-label"><Volume2 /><div><strong>キャラクターの声</strong><p>Rust の台詞を読み上げます。BGM は準備中です</p></div></div>
+          <button type="button" className={`switch ${preferences.voice ? 'is-on' : ''}`} role="switch" aria-checked={preferences.voice} aria-label="キャラクターの声" onClick={() => onChange({ ...preferences, voice: !preferences.voice })}><span /></button>
+        </div>
       </section>
       <section className="settings-group"><h2>表示</h2>
         <div className="setting-row"><div className="setting-label"><span className="text-icon">Aa</span><div><strong>文字サイズ</strong><p>会話の文字の大きさを変えます</p></div></div>
