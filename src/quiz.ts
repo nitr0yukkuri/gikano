@@ -3,11 +3,13 @@ import type { CharacterId } from './characters'
 
 export type QuizQuestion = {
   id: string
+  /** `choice` (default): pick one of `options`. `spot`: tap the line of `code` at index `answer`. */
+  kind?: 'choice' | 'spot'
   concept: string
   question: string
   language?: string
   code?: string
-  options: string[]
+  options?: string[]
   answer: number
   explanation: string
 }
@@ -42,10 +44,38 @@ export function pickQuestion(characterId: CharacterId, solved: string[], previou
   return pickOne(fresh.length ? fresh : others.length ? others : questions, random)
 }
 
-/** The character's line: intro, question and, when there is one, the code. */
+const fence = (language: string | undefined, code: string) => `\n\`\`\`${language ?? ''}\n${code}\n\`\`\``
+
+export function codeLines(question: QuizQuestion) {
+  return (question.code ?? '').split('\n')
+}
+
+/**
+ * The character's line: intro, question and the code. For `spot` questions the
+ * code is shown as tappable lines instead, so it is left out of the line.
+ */
 export function questionText(intro: string, question: QuizQuestion) {
-  const code = question.code ? `\n\`\`\`${question.language ?? ''}\n${question.code}\n\`\`\`` : ''
+  const code = question.code && question.kind !== 'spot' ? fence(question.language, question.code) : ''
   return `${intro}\n${question.question}${code}`
+}
+
+/** What the person "said" when choosing an answer. */
+export function answerLabel(question: QuizQuestion, index: number) {
+  if (question.kind === 'spot') return `${index + 1} 行目: \`${codeLines(question)[index]?.trim() ?? ''}\``
+  return question.options?.[index] ?? ''
+}
+
+/** The correct answer, in words, for explanations after a wrong answer. */
+export function correctLabel(question: QuizQuestion) {
+  return question.kind === 'spot' ? `${question.answer + 1} 行目` : `「${question.options?.[question.answer] ?? ''}」`
+}
+
+/** For `spot` questions: the code again with the problem line marked, shown with the result. */
+export function markedCode(question: QuizQuestion) {
+  if (question.kind !== 'spot' || !question.code) return ''
+  const comment = question.language === 'nasm' ? ';' : '//'
+  const lines = codeLines(question).map((line, index) => index === question.answer ? `${line}  ${comment} ← ここ` : line)
+  return fence(question.language, lines.join('\n'))
 }
 
 /** Local calendar day, so the daily bonus resets at the person's midnight. */

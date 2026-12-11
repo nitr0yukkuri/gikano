@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CharacterId } from './characters'
-import { findQuestion, localDay, pickOne, pickQuestion, questionText, quizFor, QUIZ_DAILY_REWARDS, QUIZ_REWARD, type QuizProgress } from './quiz'
+import { answerLabel, correctLabel, findQuestion, localDay, markedCode, pickOne, pickQuestion, questionText, quizFor, QUIZ_DAILY_REWARDS, QUIZ_REWARD, type QuizProgress } from './quiz'
 import { readQuizProgress, save, type StorageStore } from './storage'
 import type { Message, StorageArea, StorageResult } from './types'
 
@@ -47,14 +47,15 @@ export function useQuiz({ storage, reportStorage, activeId, messages, busy, addL
     if (!set || !current || busy) return
     const correct = index === current.answer
     const reaction = pickOne(correct ? set.reactions.correct : set.reactions.wrong)
-    const detail = correct ? current.explanation : `正解は「${current.options[current.answer]}」。${current.explanation}`
-    const text = `${reaction}\n${detail}`
+    const detail = correct ? current.explanation : `正解は${correctLabel(current)}。${current.explanation}`
+    const spoken = `${reaction}\n${detail}`
+    const text = `${spoken}${markedCode(current)}`
     const streak = correct ? entry.streak + 1 : 0
     const rewarded = entry.day === today ? entry.rewarded : 0
     const rewardable = correct && rewarded < QUIZ_DAILY_REWARDS
     // Every third correct answer in a row adds one more.
     const bonus = rewardable ? QUIZ_REWARD + (streak % 3 === 0 ? 1 : 0) : 0
-    addLocalLines(activeId, { role: 'character', text, quizResult: correct ? 'correct' : 'wrong' }, current.options[index])
+    addLocalLines(activeId, { role: 'character', text, quizResult: correct ? 'correct' : 'wrong' }, answerLabel(current, index))
     if (bonus) changeAffinity(activeId, bonus)
     setProgress((previous) => ({
       ...previous,
@@ -65,7 +66,7 @@ export function useQuiz({ storage, reportStorage, activeId, messages, busy, addL
         streak,
       },
     }))
-    play(activeId, text, correct ? 'correct' : 'wrong')
+    play(activeId, spoken, correct ? 'correct' : 'wrong')
   }
 
   return {

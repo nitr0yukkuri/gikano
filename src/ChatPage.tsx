@@ -7,6 +7,7 @@ import { CharacterStage, type StageAvatarProps } from './CharacterStage'
 import { MessageText } from './MessageText'
 import type { MemoryCard } from './use-memories'
 import type { useQuiz } from './use-quiz'
+import { codeLines } from './quiz'
 
 type Props = {
   active: Character
@@ -68,10 +69,22 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
               </div>
             </div>
           ))}
-          {quiz?.current && !pending && !(activeReveal && reveal.isRevealing) && <div className="reply-choices quiz-options" aria-label="クイズの答え">
-            <p>答えを選ぶ <span>{quiz.rewardsLeft > 0 ? `正解で好感度 +${quiz.reward}（今日あと ${quiz.rewardsLeft} 回）` : '今日の好感度ボーナスは終わり（練習はできます）'}</span></p>
-            {quiz.current.options.map((option, optionIndex) => <button key={option} type="button" onClick={() => quiz.answer(optionIndex)}><span aria-hidden="true">{'ABCD'[optionIndex]}</span><MessageText text={option} /></button>)}
-          </div>}
+          {quiz?.current && !pending && !(activeReveal && reveal.isRevealing) && (() => {
+            const current = quiz.current
+            const rewardNote = <span>{quiz.rewardsLeft > 0 ? `正解で好感度 +${quiz.reward}（今日あと ${quiz.rewardsLeft} 回）` : '今日の好感度ボーナスは終わり（練習はできます）'}</span>
+            if (current.kind === 'spot') return <div className="quiz-lines" aria-label="クイズの答え">
+              <p>あやしい行をタップ {rewardNote}</p>
+              <ol className="quiz-code" data-language={current.language}>
+                {codeLines(current).map((line, lineIndex) => <li key={lineIndex}>{line.trim()
+                  ? <button type="button" onClick={() => quiz.answer(lineIndex)} aria-label={`${lineIndex + 1} 行目: ${line.trim()}`}><span className="quiz-code-number" aria-hidden="true">{lineIndex + 1}</span><code>{line}</code></button>
+                  : <span className="quiz-code-blank"><span className="quiz-code-number" aria-hidden="true">{lineIndex + 1}</span></span>}</li>)}
+              </ol>
+            </div>
+            return <div className="reply-choices quiz-options" aria-label="クイズの答え">
+              <p>答えを選ぶ {rewardNote}</p>
+              {(current.options ?? []).map((option, optionIndex) => <button key={option} type="button" onClick={() => quiz.answer(optionIndex)}><span aria-hidden="true">{'ABCD'[optionIndex]}</span><MessageText text={option} /></button>)}
+            </div>
+          })()}
           {choices.length > 0 && !quiz?.current && <div className="reply-choices" aria-label="返事の選択肢">
             <p>返事を選ぶ</p>
             {choices.map((choice) => <button key={choice} type="button" disabled={pending} onClick={() => chooseReply(choice)}><span aria-hidden="true">◆</span>{choice}</button>)}

@@ -627,3 +627,24 @@ test('during a quiz only the answers are offered, not the usual reply choices', 
     Math.random = originalRandom
   }
 })
+
+test('a find-the-bug quiz is answered by tapping a line of code', async () => {
+  const originalRandom = Math.random
+  Math.random = () => 0
+  // Every multiple-choice question is solved, so the first find-the-bug question comes next.
+  localStorage.setItem('gikano.quiz.v1', JSON.stringify({ rust: { solved: ['rust-mut', 'rust-move', 'rust-shared-borrow', 'rust-result', 'rust-borrow-push'], day: '', rewarded: 0, streak: 0 } }))
+  try {
+    renderApp()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'クイズ' })) })
+    assert.ok(screen.getAllByText(/コンパイルエラーになるのはどの行/).length > 0)
+    assert.ok(screen.getByText(/あやしい行をタップ/))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^3 行目/ })) })
+    assert.ok(screen.getByText('◎ 正解'))
+    const saved = JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust
+    assert.match(saved.at(-2).text, /^3 行目: `println!/)
+    assert.match(saved.at(-1).text, /← ここ/)
+    assert.deepEqual(JSON.parse(localStorage.getItem('gikano.quiz.v1')).rust.solved.at(-1), 'rust-spot-move')
+  } finally {
+    Math.random = originalRandom
+  }
+})

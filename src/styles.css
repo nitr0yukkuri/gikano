@@ -211,6 +211,17 @@ button:disabled { cursor: not-allowed; }
 .conversation-layout--novel .reply-choices.quiz-options button { flex-basis: 150px; }
 /* While a quiz is open, give the window room for the question, its code and the answers. */
 .conversation-layout--novel:not(.is-log-open) .chat-panel:has(.quiz-options) { max-height: min(calc(100% - 110px), max(60%, 430px)); }
+.quiz-lines { margin: 2px 0 8px; }
+.quiz-lines > p { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 6px; color: #634d52; font-size: 12px; font-weight: 700; }
+.quiz-lines > p span { color: #745d62; font-size: 10px; font-weight: 400; }
+.quiz-code { margin: 0; padding: 6px; border: 1px solid #ecdfe0; border-radius: 10px; background: #fbf6f6; list-style: none; overflow-x: auto; }
+.quiz-code li { margin: 0; }
+.quiz-code button, .quiz-code-blank { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 4px 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #4a2d34; text-align: left; }
+.quiz-code button:hover, .quiz-code button:focus-visible { border-color: #d9b7bd; background: #fff; }
+.quiz-code button:active { background: #f6e3e6; }
+.quiz-code code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Noto Sans Mono', monospace; font-size: 13px; white-space: pre; }
+.quiz-code-number { flex-shrink: 0; width: 18px; color: #b19aa0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; text-align: right; }
+.conversation-layout--novel:not(.is-log-open) .chat-panel:has(.quiz-lines) { max-height: min(calc(100% - 110px), max(60%, 430px)); }
 .profile-quiz { margin: 18px 0 0; color: #6b5258; font-size: 13px; }
 .profile-quiz strong { color: #a6505b; font-size: 16px; }
 
