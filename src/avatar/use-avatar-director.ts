@@ -119,6 +119,15 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
     if (character.id === characterId) speak(character, text, 'shy', true)
   }, [speak])
 
+  /** Quiz: ask with a gesture, cheer a correct answer, comfort a wrong one. */
+  const playQuiz = useCallback((characterId: CharacterId, text: string, kind: 'question' | 'correct' | 'wrong') => {
+    const stage = stageFor(characterId)
+    stage?.setThinking(false)
+    stage?.play([kind === 'question' ? 'Ask' : kind === 'correct' ? 'Happy' : 'Comfort'])
+    const character = activeRef.current
+    if (character.id === characterId) speak(character, text, kind === 'correct' ? 'happy' : kind === 'wrong' ? 'calm' : 'normal', true)
+  }, [speak])
+
   const setComposerFocus = useCallback((focused: boolean) => {
     stageRef.current?.stage.setListening(focused)
   }, [])
@@ -139,5 +148,5 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
   useEffect(() => { voicePlayer.stop() }, [active.id, onChat, voiceEnabled])
   useEffect(() => { setVoiceError('') }, [active.id, voiceEnabled])
 
-  return { binding, events, setComposerFocus, playMemory, voiceError }
+  return { binding, events, setComposerFocus, playMemory, playQuiz, voiceError }
 }

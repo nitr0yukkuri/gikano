@@ -2,8 +2,9 @@ import { characters, type CharacterId } from './characters'
 import affinityPolicy from '../shared/affinity-policy.json'
 import type { Conversations, Message, Preferences, StorageResult } from './types'
 import { milestonesFor, type Memories } from './memories'
+import { quizFor, type QuizProgress } from './quiz'
 
-const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1'] as const
+const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1'] as const
 
 // Compare against the version this tab loaded or last saved. Do not overwrite
 // data changed elsewhere, or data that could not be read at startup.
@@ -127,4 +128,27 @@ export function readMemories(store: StorageStore): Memories {
     }
   } catch { /* Keep nothing unlocked if storage is unavailable or invalid. */ }
   return memories
+}
+
+/** Quiz progress per character; unknown question ids and broken data are ignored. */
+export function readQuizProgress(store: StorageStore): QuizProgress {
+  const progress = Object.fromEntries(characters.map((character) => [character.id, { solved: [] as string[], day: '', rewarded: 0, streak: 0 }])) as QuizProgress
+  try {
+    const saved: unknown = JSON.parse(store.read('gikano.quiz.v1') ?? 'null')
+    if (typeof saved === 'object' && saved !== null) {
+      for (const character of characters) {
+        const value = (saved as Record<string, unknown>)[character.id]
+        if (typeof value !== 'object' || value === null) continue
+        const record = value as Record<string, unknown>
+        const known = new Set(quizFor(character.id)?.questions.map((question) => question.id) ?? [])
+        progress[character.id] = {
+          solved: Array.isArray(record.solved) ? [...new Set(record.solved.filter((id): id is string => typeof id === 'string' && known.has(id)))] : [],
+          day: typeof record.day === 'string' ? record.day : '',
+          rewarded: Number.isInteger(record.rewarded) && (record.rewarded as number) >= 0 ? record.rewarded as number : 0,
+          streak: Number.isInteger(record.streak) && (record.streak as number) >= 0 ? record.streak as number : 0,
+        }
+      }
+    }
+  } catch { /* Start fresh if storage is unavailable or invalid. */ }
+  return progress
 }

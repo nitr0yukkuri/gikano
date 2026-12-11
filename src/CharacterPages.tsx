@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { ArrowLeft, Check, ChevronRight, Lock, MessageCircle, Sparkles } from 'lucide-react'
 import { characters, type Character, type CharacterId } from './characters'
 import { milestonesFor } from './memories'
+import { quizFor } from './quiz'
 
 export function CharacterPage({ selectedId, onSelect, onProfile }: { selectedId: CharacterId; onSelect: (id: CharacterId) => void; onProfile: () => void }) {
   return (
@@ -21,7 +22,7 @@ export function CharacterPage({ selectedId, onSelect, onProfile }: { selectedId:
   )
 }
 
-export function ProfilePage({ selected, affinity, memories = [], onBack, onStart }: { selected: Character; affinity?: number; memories?: number[]; onBack: () => void; onStart: () => void }) {
+export function ProfilePage({ selected, affinity, memories = [], quizSolved, onBack, onStart }: { selected: Character; affinity?: number; memories?: number[]; quizSolved?: number; onBack: () => void; onStart: () => void }) {
   return (
     <section className="page-content profile-page">
       <button className="back-link" onClick={onBack}><ArrowLeft size={16} /> キャラ一覧に戻る</button>
@@ -32,6 +33,7 @@ export function ProfilePage({ selected, affinity, memories = [], onBack, onStart
           <p className="profile-quote">「{selected.quote}」</p>
           <p className="profile-introduction">{selected.introduction}</p>
           <div className="profile-topics"><h2>こんな話ができるかも</h2><ul>{selected.topics.map((topic) => <li key={topic}>{topic}</li>)}</ul></div>
+          {quizSolved !== undefined && quizFor(selected.id) && <p className="profile-quiz">クイズ 正解 <strong>{quizSolved}</strong> / {quizFor(selected.id)!.questions.length} 問</p>}
           <div className="profile-memories">
             <h2><Sparkles size={15} aria-hidden="true" /> 思い出 <span>{memories.length} / {milestonesFor(selected.id).length}</span></h2>
             <ol>{milestonesFor(selected.id).map((milestone) => memories.includes(milestone.at)

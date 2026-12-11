@@ -1,0 +1,216 @@
+{
+  "rust": {
+    "reactions": {
+      "intro": ["ちょっと確かめてみる？ 私からの問題よ。", "コンパイラになったつもりで考えてみて。"],
+      "correct": ["正解よ。……ちゃんと分かってるのね。少し見直したわ。", "そう、その通り。安全なコードへの一歩ね。"],
+      "wrong": ["惜しいわ。でも大丈夫、エラーは一緒に直すものよ。", "違うけど、責めたりしないわ。ゆっくり見ていきましょう。"]
+    },
+    "questions": [
+      {
+        "id": "rust-mut",
+        "concept": "mut",
+        "question": "あとから値を変えたいとき、空欄に入るのは？",
+        "language": "rust",
+        "code": "let ___ count = 0;\ncount += 1;",
+        "options": ["`const`", "`mut`", "`static`", "`ref`"],
+        "answer": 1,
+        "explanation": "Rust の変数は、最初は変更できないの。あとから値を変えるなら `let mut` と書くわ。"
+      },
+      {
+        "id": "rust-move",
+        "concept": "所有権のムーブ",
+        "question": "`s1` が `String` のとき、`let s2 = s1;` のあとで `s1` を使うとどうなる？",
+        "options": ["`s1` と `s2` が同じ値を共有する", "`s1` は空文字になる", "コンパイルエラーになる", "実行中にエラーになる"],
+        "answer": 2,
+        "explanation": "`String` の所有権は `s2` にムーブするから、`s1` はもう使えないの。動かす前にコンパイラが教えてくれるわ。"
+      },
+      {
+        "id": "rust-shared-borrow",
+        "concept": "借用",
+        "question": "共有参照 `&x` で借用している間、持ち主の `x` はどうなる？",
+        "options": ["何もできなくなる", "読むことはできる", "読むことも書き換えることもできる", "所有権が参照に移る"],
+        "answer": 1,
+        "explanation": "共有参照で借用している間も、持ち主は値を読めるわ。書き換えだけは、借用が終わるまで待つの。"
+      },
+      {
+        "id": "rust-result",
+        "concept": "Result",
+        "question": "失敗するかもしれない処理の結果を表すのに使う型は？",
+        "options": ["`Vec`", "`Box`", "`Option`", "`Result`"],
+        "answer": 3,
+        "explanation": "`Result` は成功の `Ok` と失敗の `Err` のどちらかになる型。`Option` は「値があるかないか」を表すわ。"
+      },
+      {
+        "id": "rust-borrow-push",
+        "concept": "借用ルール",
+        "question": "このコードはコンパイルできる？",
+        "language": "rust",
+        "code": "let mut v = vec![1, 2, 3];\nlet first = &v[0];\nv.push(4);\nprintln!(\"{first}\");",
+        "options": ["できない（借用中に書き換えている）", "できる", "できるが、実行中に止まる", "警告だけ出てできる"],
+        "answer": 0,
+        "explanation": "`first` が `v` を借りている間に `push` で書き換えようとしているから、コンパイルエラーになるの。`push` で中身の場所が変わることがあるから、それを防いでいるのよ。"
+      }
+    ]
+  },
+  "javascript": {
+    "reactions": {
+      "intro": ["ねえねえ、クイズ出していい？ じゃあ問題！", "きみならわかるかな？ いくよー！"],
+      "correct": ["せいかーい！ さすがきみ、ノってるね！", "やったね、大正解！ わたしまで嬉しくなっちゃう。"],
+      "wrong": ["あー、おしい！ でもこれ、わたしもよく間違えるやつ。", "ざんねん！ 次はいけるって！"]
+    },
+    "questions": [
+      {
+        "id": "js-equality",
+        "concept": "== と ===",
+        "question": "`1 == \"1\"` と `1 === \"1\"` の結果は？",
+        "options": ["どちらも `true`", "`true` と `false`", "`false` と `true`", "どちらも `false`"],
+        "answer": 1,
+        "explanation": "`==` は型をそろえてから比べるから `true`。`===` は型も同じじゃないとだめだから `false` になるよ。"
+      },
+      {
+        "id": "js-const-array",
+        "concept": "const",
+        "question": "このコードを動かすとどうなる？",
+        "language": "javascript",
+        "code": "const list = [1, 2];\nlist.push(3);",
+        "options": ["`const` なのでエラーになる", "`push` が無視される", "エラーなく `[1, 2, 3]` になる", "`list` が `undefined` になる"],
+        "answer": 2,
+        "explanation": "`const` が禁止するのは「別の値を代入し直すこと」だけ。配列の中身を変えるのは大丈夫なんだ。"
+      },
+      {
+        "id": "js-event-loop",
+        "concept": "非同期処理",
+        "question": "表示される順番は？",
+        "language": "javascript",
+        "code": "console.log(\"A\");\nsetTimeout(() => console.log(\"B\"), 0);\nconsole.log(\"C\");",
+        "options": ["A → B → C", "B → A → C", "C → A → B", "A → C → B"],
+        "answer": 3,
+        "explanation": "`setTimeout` は待ち時間が 0 でも、今動いている処理が終わってから呼ばれるの。だから B が最後！"
+      },
+      {
+        "id": "js-await",
+        "concept": "async/await",
+        "question": "`async` 関数の中で、Promise の結果が届くまで待つには空欄に何を書く？",
+        "language": "javascript",
+        "code": "const response = ___ fetch(url);",
+        "options": ["`await`", "`async`", "`yield`", "`then`"],
+        "answer": 0,
+        "explanation": "`await` を付けると、Promise の結果が届くまで待ってから次の行に進むよ。"
+      },
+      {
+        "id": "js-typeof-null",
+        "concept": "型",
+        "question": "`typeof null` の結果は？",
+        "options": ["`\"null\"`", "`\"undefined\"`", "エラーになる", "`\"object\"`"],
+        "answer": 3,
+        "explanation": "答えは `\"object\"`。昔からの仕様のクセで、今も直せずに残ってるんだ。null かどうかは `=== null` で確かめるのが確実だよ。"
+      }
+    ]
+  },
+  "c": {
+    "reactions": {
+      "intro": ["……一問、出す。", "基礎の確認。答えてみて。"],
+      "correct": ["……正解。悪くない。", "合ってる。ちゃんと覚えてるのね。"],
+      "wrong": ["違う。でも、ここで覚えればいい。", "惜しい。……もう一度、仕組みを見て。"]
+    },
+    "questions": [
+      {
+        "id": "c-deref",
+        "concept": "ポインタ",
+        "question": "このとき `*p` の値は？",
+        "language": "c",
+        "code": "int x = 5;\nint *p = &x;",
+        "options": ["`x` のアドレス", "`5`", "`p` のアドレス", "`0`"],
+        "answer": 1,
+        "explanation": "`p` は `x` のアドレスを持っている。`*p` はそのアドレスの中身、つまり `x` の値の 5。"
+      },
+      {
+        "id": "c-free",
+        "concept": "malloc/free",
+        "question": "`malloc` で確保したメモリを返すとき、空欄に入るのは？",
+        "language": "c",
+        "code": "int *data = malloc(sizeof(int) * 10);\n/* ... */\n___(data);",
+        "options": ["`delete`", "`release`", "`free`", "`dispose`"],
+        "answer": 2,
+        "explanation": "`malloc` で確保したら、使い終わったら `free` で返す。返さないと、メモリが少しずつ減っていく。"
+      },
+      {
+        "id": "c-terminator",
+        "concept": "文字列と配列",
+        "question": "`char s[5] = \"hello\";` を文字列として `printf` すると危ないのはなぜ？",
+        "options": ["文字列は `char` 配列に入らないから", "終わりの印 `'\\0'` が入らないから", "5 文字を超えると自動で広がるから", "危なくない"],
+        "answer": 1,
+        "explanation": "C の文字列は最後の `'\\0'` で終わりを知る。\"hello\" は 5 文字だから、`'\\0'` の分の 1 バイトが足りない。"
+      },
+      {
+        "id": "c-sizeof-char",
+        "concept": "sizeof",
+        "question": "`sizeof(char)` の値は？",
+        "options": ["`1`", "`2`", "`4`", "環境によって変わる"],
+        "answer": 0,
+        "explanation": "`sizeof(char)` は、どの環境でも 1 と決まっている。ほかの型の大きさは環境で変わる。"
+      },
+      {
+        "id": "c-pointer-arith",
+        "concept": "配列とポインタ",
+        "question": "このとき `*(a + 1)` の値は？",
+        "language": "c",
+        "code": "int a[3] = {10, 20, 30};",
+        "options": ["`10`", "`11`", "`a[0]` のアドレス", "`20`"],
+        "answer": 3,
+        "explanation": "`a + 1` は次の要素のアドレス。`*(a + 1)` は `a[1]` と同じで、20。"
+      }
+    ]
+  },
+  "assembly": {
+    "reactions": {
+      "intro": ["あなたに、問いを一つ。", "この命令の意味、わかる？"],
+      "correct": ["正解。……あなたの答えを聞くと、少し嬉しい。この感情は、何だろう。", "一致。あなたの考えと、私の処理が同じだった。"],
+      "wrong": ["不一致。でも、間違いも大切な記録。", "違う。……一緒に、もう一度たどってみよう。"]
+    },
+    "questions": [
+      {
+        "id": "asm-mov",
+        "concept": "mov",
+        "question": "x86-64（Intel 記法）で `mov rax, 5` を実行すると？",
+        "options": ["5 番地に `rax` の値が入る", "`rax` が 5 増える", "`rax` に 5 が入る", "5 回くり返す"],
+        "answer": 2,
+        "explanation": "Intel 記法では、左が書き込む先で右が元の値。だから `rax` に 5 が入る。"
+      },
+      {
+        "id": "asm-add",
+        "concept": "add",
+        "question": "x86-64（Intel 記法）で、このあと `rax` の値は？",
+        "language": "nasm",
+        "code": "mov rax, 2\nadd rax, 3",
+        "options": ["`5`", "`6`", "`2`", "`3`"],
+        "answer": 0,
+        "explanation": "`rax` に 2 を入れて、`add` で 3 を足す。だから 5。"
+      },
+      {
+        "id": "asm-push",
+        "concept": "スタック",
+        "question": "`push` 命令は、値をどこに置く？",
+        "options": ["ヒープ", "スタック", "ディスク", "画面"],
+        "answer": 1,
+        "explanation": "`push` はスタックの一番上に値を積む。取り出すときは `pop`。"
+      },
+      {
+        "id": "asm-je",
+        "concept": "分岐",
+        "question": "`cmp rax, rbx` のあと、2つが等しいときだけジャンプする命令は？",
+        "options": ["`jmp`", "`jne`", "`call`", "`je`"],
+        "answer": 3,
+        "explanation": "`cmp` で比べた結果を見て、`je` は等しいときだけ跳ぶ。`jne` は等しくないとき、`jmp` はいつでも。"
+      },
+      {
+        "id": "asm-xor",
+        "concept": "xor",
+        "question": "`xor rax, rax` を実行すると？",
+        "options": ["`rax` が 0 になる", "`rax` が 1 になる", "`rax` のビットが反転する", "何も変わらない"],
+        "answer": 0,
+        "explanation": "同じ値どうしの xor は、すべてのビットが 0 になる。だから `rax` が 0 になる。よく使われる書き方。"
+      }
+    ]
+  }
+}

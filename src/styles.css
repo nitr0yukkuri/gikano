@@ -198,6 +198,22 @@ button:disabled { cursor: not-allowed; }
 .profile-memories li.is-unlocked strong { color: #a6505b; font-size: 13px; }
 .profile-memories li.is-unlocked p { margin: 4px 0 0; font-family: 'Zen Maru Gothic', 'Noto Sans JP', sans-serif; font-size: 13px; line-height: 1.8; }
 
+/* Tech quiz */
+.quiz-toggle { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--character-accent, #a6505b); border-radius: 999px; background: var(--character-accent, #a6505b); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.quiz-toggle:disabled { opacity: .45; }
+.quiz-toggle:not(:disabled):hover { filter: brightness(1.08); }
+.message-quiz, .message-quiz-result { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 6px 0; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.message-quiz { background: #ebeefa; color: #45537e; }
+.message-quiz-result--correct { background: #e5f4e4; color: #2f6b34; }
+.message-quiz-result--wrong { background: #f9eeda; color: #8a5a17; }
+.quiz-options button > span:first-child { display: inline-grid; place-items: center; flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: #f3e6e8; color: #9d4555; font-size: 10px; font-weight: 700; }
+.quiz-options button .message-code { margin: 0; }
+.conversation-layout--novel .reply-choices.quiz-options button { flex-basis: 150px; }
+/* While a quiz is open, give the window room for the question, its code and the answers. */
+.conversation-layout--novel:not(.is-log-open) .chat-panel:has(.quiz-options) { max-height: min(calc(100% - 110px), max(60%, 430px)); }
+.profile-quiz { margin: 18px 0 0; color: #6b5258; font-size: 13px; }
+.profile-quiz strong { color: #a6505b; font-size: 16px; }
+
 /* Novel-style chat: the stage fills the screen and the conversation is a window at the bottom. */
 .conversation-layout.conversation-layout--novel { position: relative; display: block; }
 .conversation-layout--novel .stage { position: absolute; inset: 0; max-height: none; min-height: 0; }
@@ -292,6 +308,8 @@ button:disabled { cursor: not-allowed; }
   .conversation-layout--novel .message--character p { font-size: 15px; line-height: 1.85; }
   .conversation-layout--novel .reply-choices { gap: 6px; }
   .conversation-layout--novel .reply-choices button { flex-basis: 100%; padding: 8px 10px; }
+  /* Quiz answers are short: two per row so the question stays in view. */
+  .conversation-layout--novel .reply-choices.quiz-options button { flex-basis: calc(50% - 3px); }
   .conversation-layout--novel .composer-wrap { padding: 0 10px 10px; }
   .memory-card { top: 22%; padding: 12px 20px 14px; }
   .memory-card strong { font-size: 18px; }

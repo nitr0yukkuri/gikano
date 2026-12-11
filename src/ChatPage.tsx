@@ -1,11 +1,12 @@
 import { useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
-import { ChevronRight, Heart, ScrollText, Send, Sparkles } from 'lucide-react'
+import { ChevronRight, Heart, Puzzle, ScrollText, Send, Sparkles } from 'lucide-react'
 import type { Character } from './characters'
 import type { useConversation } from './use-conversation'
 import type { useDialogueReveal } from './use-dialogue-reveal'
 import { CharacterStage, type StageAvatarProps } from './CharacterStage'
 import { MessageText } from './MessageText'
 import type { MemoryCard } from './use-memories'
+import type { useQuiz } from './use-quiz'
 
 type Props = {
   active: Character
@@ -18,9 +19,10 @@ type Props = {
   onComposerFocus?: (focused: boolean) => void
   memories?: number[]
   memoryCard?: MemoryCard | null
+  quiz?: ReturnType<typeof useQuiz>
 }
 
-export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus, memories, memoryCard }: Props) {
+export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus, memories, memoryCard, quiz }: Props) {
   const activeId = active.id
   const { conversations, affinities, errors, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText } = conversation
   const hasUnvalidated = conversations[activeId].some((message) => message.pendingValidation)
@@ -42,6 +44,7 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
         <header className="chat-header">
           <div className="chat-identity"><img src={active.image} alt="" /><div><span className="chat-overline"><Heart size={10} fill="currentColor" aria-hidden="true" /> ふたりの会話</span><h1>{active.name}</h1></div></div>
           <div className="chat-actions">
+            {quiz?.available && <button type="button" className="quiz-toggle" disabled={!quiz.canStart} onClick={() => { setLogOpen(false); quiz.start() }}><Puzzle size={14} aria-hidden="true" /> クイズ</button>}
             <button type="button" className="log-toggle" aria-pressed={logOpen} onClick={() => { chatPinnedRef.current = true; setLogOpen((open) => !open) }}><ScrollText size={14} aria-hidden="true" /> {logOpen ? 'ログを閉じる' : 'ログ'}</button>
             <button className="change-character" onClick={onChangeCharacter}>相手を選ぶ <ChevronRight size={15} /></button>
           </div>
@@ -57,13 +60,19 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
               <div className="message-body">
                 <span className="message-name">{message.role === 'character' ? active.name : 'あなた'}</span>
                 {message.event && <span className="message-event"><Sparkles size={11} aria-hidden="true" /> 思い出「{message.event}」</span>}
+                {message.quiz && <span className="message-quiz"><Puzzle size={11} aria-hidden="true" /> クイズ</span>}
+                {message.quizResult && <span className={`message-quiz-result message-quiz-result--${message.quizResult}`}>{message.quizResult === 'correct' ? '◎ 正解' : '△ おしい'}</span>}
                 <p className={activeReveal?.messageIndex === index && reveal.isRevealing ? 'is-revealing' : undefined} aria-hidden={activeReveal?.messageIndex === index && reveal.isRevealing || undefined} onClick={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.showAll : undefined}><MessageText text={message.text} shown={activeReveal?.messageIndex === index && reveal.isRevealing ? reveal.text.length : undefined} /></p>
                 {message.pendingValidation && <span className="message-unsaved">未保存</span>}
                 {activeReveal?.messageIndex === index && reveal.isRevealing && <button type="button" className="reveal-all" onClick={reveal.showAll}>すべて表示</button>}
               </div>
             </div>
           ))}
-          {choices.length > 0 && <div className="reply-choices" aria-label="返事の選択肢">
+          {quiz?.current && !pending && !(activeReveal && reveal.isRevealing) && <div className="reply-choices quiz-options" aria-label="クイズの答え">
+            <p>答えを選ぶ <span>{quiz.rewardsLeft > 0 ? `正解で好感度 +${quiz.reward}（今日あと ${quiz.rewardsLeft} 回）` : '今日の好感度ボーナスは終わり（練習はできます）'}</span></p>
+            {quiz.current.options.map((option, optionIndex) => <button key={option} type="button" onClick={() => quiz.answer(optionIndex)}><span aria-hidden="true">{'ABCD'[optionIndex]}</span><MessageText text={option} /></button>)}
+          </div>}
+          {choices.length > 0 && !quiz?.current && <div className="reply-choices" aria-label="返事の選択肢">
             <p>返事を選ぶ</p>
             {choices.map((choice) => <button key={choice} type="button" disabled={pending} onClick={() => chooseReply(choice)}><span aria-hidden="true">◆</span>{choice}</button>)}
           </div>}

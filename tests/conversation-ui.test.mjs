@@ -555,3 +555,75 @@ test('memories already reached before this version unlock quietly without a scen
   assert.equal(screen.queryByText(milestones.rust[0].line), null)
   assert.ok(screen.getByText(/次の思い出まで/))
 })
+
+function localDay(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+test('a quiz asks from the question bank without calling the API and rewards a correct answer', async () => {
+  const originalRandom = Math.random
+  Math.random = () => 0
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; return response('使われない返事') }
+  try {
+    renderApp()
+    const meter = screen.getByRole('meter', { name: 'Rustへの好感度' })
+    assert.equal(meter.getAttribute('aria-valuenow'), '35')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'クイズ' })) })
+    assert.ok(screen.getAllByText(/あとから値を変えたいとき/).length > 0)
+    assert.ok(screen.getByText(/正解で好感度 \+2（今日あと 3 回）/))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'mut' })) })
+    assert.ok(screen.getAllByText(/正解よ。/).length > 0)
+    assert.ok(screen.getByText('◎ 正解'))
+    assert.equal(meter.getAttribute('aria-valuenow'), '37')
+    const progress = JSON.parse(localStorage.getItem('gikano.quiz.v1')).rust
+    assert.deepEqual(progress.solved, ['rust-mut'])
+    assert.equal(progress.rewarded, 1)
+    assert.equal(progress.day, localDay())
+
+    // The next question is a different one; a wrong answer explains and keeps affinity.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'クイズ' })) })
+    assert.ok(screen.getAllByText(/のあとで/).length > 0)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /同じ値を共有する/ })) })
+    assert.ok(screen.getAllByText(/正解は「コンパイルエラーになる」/).length > 0)
+    assert.ok(screen.getByText('△ おしい'))
+    assert.equal(meter.getAttribute('aria-valuenow'), '37')
+    assert.equal(calls, 0)
+    const saved = JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust
+    assert.equal(saved.filter((message) => message.quiz).length, 2)
+    assert.equal(saved.at(-1).quizResult, 'wrong')
+  } finally {
+    Math.random = originalRandom
+  }
+})
+
+test('quiz rewards stop after three a day but practice continues', async () => {
+  const originalRandom = Math.random
+  Math.random = () => 0
+  localStorage.setItem('gikano.quiz.v1', JSON.stringify({ rust: { solved: [], day: localDay(), rewarded: 3, streak: 0 } }))
+  try {
+    renderApp()
+    const meter = screen.getByRole('meter', { name: 'Rustへの好感度' })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'クイズ' })) })
+    assert.ok(screen.getByText(/今日の好感度ボーナスは終わり/))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'mut' })) })
+    assert.ok(screen.getByText('◎ 正解'))
+    assert.equal(meter.getAttribute('aria-valuenow'), '35')
+  } finally {
+    Math.random = originalRandom
+  }
+})
+
+test('during a quiz only the answers are offered, not the usual reply choices', async () => {
+  const originalRandom = Math.random
+  Math.random = () => 0
+  try {
+    renderApp()
+    assert.ok(screen.getByLabelText('返事の選択肢'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'クイズ' })) })
+    assert.equal(screen.queryByLabelText('返事の選択肢'), null)
+    assert.ok(screen.getByLabelText('クイズの答え'))
+  } finally {
+    Math.random = originalRandom
+  }
+})
