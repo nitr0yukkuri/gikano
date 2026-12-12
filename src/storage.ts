@@ -4,7 +4,7 @@ import type { Conversations, Message, PlayerProfile, Preferences, Recollection, 
 import { milestonesFor, type Memories } from './memories'
 import { quizFor, type QuizProgress } from './quiz'
 
-const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1', 'gikano.profile.v1', 'gikano.recollections.v1', 'gikano.visits.v1'] as const
+const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1', 'gikano.profile.v1', 'gikano.recollections.v1', 'gikano.visits.v1', 'gikano.unlocks.v1'] as const
 
 // Compare against the version this tab loaded or last saved. Do not overwrite
 // data changed elsewhere, or data that could not be read at startup.
@@ -206,5 +206,20 @@ export function readVisits(store: StorageStore): Partial<Record<CharacterId, { t
       }
     }
   } catch { /* No visits if storage is unavailable or invalid. */ }
+  return result
+}
+
+/** When each hidden character was unlocked. */
+export function readUnlocks(store: StorageStore): Partial<Record<CharacterId, string>> {
+  const result: Partial<Record<CharacterId, string>> = {}
+  try {
+    const saved: unknown = JSON.parse(store.read('gikano.unlocks.v1') ?? 'null')
+    if (typeof saved === 'object' && saved !== null) {
+      for (const character of characters) {
+        const value = isoOrUndefined((saved as Record<string, unknown>)[character.id])
+        if (value) result[character.id] = value
+      }
+    }
+  } catch { /* Nothing unlocked if storage is unavailable or invalid. */ }
   return result
 }

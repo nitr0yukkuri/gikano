@@ -16,6 +16,10 @@ import { useQuiz } from './use-quiz'
 import { useRecollections } from './use-recollections'
 import { useGreetings } from './use-greetings'
 import { useTimeSlot } from './use-time-slot'
+import { useUnlocks } from './use-unlocks'
+import { UnlockNotice } from './UnlockNotice'
+import { lastPartner, JEALOUS_WITHIN_MS } from './greetings'
+import { HIDDEN_CHARACTER } from './unlocks'
 
 function App() {
   const [page, setPage] = useState<Page>('chat')
@@ -38,6 +42,7 @@ function App() {
   const selected = characters.find((character) => character.id === selectedId)!
   const avatarEvents = useRef<ReturnType<typeof useAvatarDirector>['events']>({})
   const markTalked = useRef<(id: CharacterId) => void>(() => {})
+  const visitsRef = useRef<ReturnType<typeof useGreetings>['visits']>({})
   const contextFor = useRef<(id: CharacterId) => Record<string, unknown> | undefined>(() => undefined)
   const conversation = useConversation(activeId, active, reveal, chatPinnedRef, storage, reportStorage, {
     onSend: (id) => { markTalked.current(id); avatarEvents.current.onSend?.(id) },
@@ -60,8 +65,17 @@ function App() {
     const context = {
       ...(profile?.name ? { playerName: profile.name } : {}),
       ...(memoryNotes.recollections[id]?.text ? { recollection: memoryNotes.recollections[id]!.text } : {}),
+      ...partnerContext(id),
     }
     return Object.keys(context).length ? context : undefined
+  }
+  // Who the person was talking with just before, so she can notice (and maybe sulk a little).
+  function partnerContext(id: CharacterId) {
+    const visits = visitsRef.current
+    const partner = lastPartner(visits, id)
+    const own = Date.parse(visits[id]?.talkedAt ?? '') || 0
+    const minutesAgo = partner ? Math.floor((Date.now() - partner.at) / 60_000) : -1
+    return partner && partner.at > own && Date.now() - partner.at <= JEALOUS_WITHIN_MS ? { lastPartner: { characterId: partner.characterId, minutesAgo } } : {}
   }
   const quiz = useQuiz({
     storage,
@@ -85,6 +99,7 @@ function App() {
     play: director.playGreeting,
   })
   markTalked.current = greetings.markTalked
+  visitsRef.current = greetings.visits
   const slot = useTimeSlot()
   const memoryState = useMemories({
     storage,
@@ -97,10 +112,24 @@ function App() {
     addEventMessage: conversation.addEventMessage,
     playMemory: director.playMemory,
   })
+  const unlocks = useUnlocks({
+    storage,
+    reportStorage,
+    memories: memoryState.memories,
+    quizSolved: Object.fromEntries(characters.map((character) => [character.id, quiz.progress[character.id].solved.length])),
+    hiddenConversation: conversations[HIDDEN_CHARACTER],
+  })
+  const hidden = characters.filter((character) => unlocks.isLocked(character.id)).map((character) => character.id)
+  const blocked = showTitle || unlocks.notice
   const hiddenUnsaved = characters.filter((character) => (page !== 'chat' || character.id !== activeId) && conversations[character.id].some((message) => message.pendingValidation))
   const hasStorageErrors = Object.values(storageErrors).some((result) => result && result !== 'ok')
   const hasStorageConflict = Object.values(storageErrors).includes('conflict')
 
+  useEffect(() => {
+    if (!unlocks.isLocked(activeId)) return
+    setActiveId('rust')
+    setSelectedId('rust')
+  }, [activeId, unlocks])
   useEffect(() => { reportStorage('preferences', save(storage, 'gikano.preferences.v1', preferences)) }, [preferences, storage, reportStorage])
   useEffect(() => { reportStorage('character', saveActiveCharacter(storage, activeId)) }, [activeId, storage, reportStorage])
   useEffect(() => { if (profile) reportStorage('profile', save(storage, 'gikano.profile.v1', profile)) }, [profile, storage, reportStorage])
@@ -139,6 +168,7 @@ function App() {
     if (storageErrors.affinities && storageErrors.affinities !== 'ok') reportStorage('affinities', save(storage, 'gikano.affinities.v1', conversation.affinities))
     if (storageErrors.recollections && storageErrors.recollections !== 'ok') reportStorage('recollections', save(storage, 'gikano.recollections.v1', memoryNotes.recollections))
     if (storageErrors.visits && storageErrors.visits !== 'ok') reportStorage('visits', save(storage, 'gikano.visits.v1', greetings.visits))
+    if (storageErrors.unlocks && storageErrors.unlocks !== 'ok') reportStorage('unlocks', save(storage, 'gikano.unlocks.v1', unlocks.unlocks))
     if (storageErrors.quiz && storageErrors.quiz !== 'ok') reportStorage('quiz', save(storage, 'gikano.quiz.v1', quiz.progress))
     if (storageErrors.profile && storageErrors.profile !== 'ok' && profile) reportStorage('profile', save(storage, 'gikano.profile.v1', profile))
     if (storageErrors.memories && storageErrors.memories !== 'ok') reportStorage('memories', save(storage, 'gikano.memories.v1', memoryState.memories))
@@ -149,7 +179,7 @@ function App() {
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
       <a className="skip-link" href="#main-content">本文へ移動</a>
       {hasStorageErrors && <div className="storage-warning" role="alert">{hasStorageConflict ? '保存内容が変更されたか確認できないため、上書きを停止しました。別タブを確認し、未保存の内容をコピーしてから再読み込みしてください。' : '会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。'}<button type="button" onClick={retryStorage}>保存を再試行</button></div>}
-      <aside className="sidebar" aria-label="メインナビゲーション" inert={showTitle}>
+      <aside className="sidebar" aria-label="メインナビゲーション" inert={blocked}>
         <button className="brand" onClick={() => setPage('chat')} aria-label="技女 会話画面へ">
           <img src="/logo-sidebar-transparent.png" alt="技女 GIKANO" />
         </button>
@@ -159,21 +189,27 @@ function App() {
           <NavButton current={page} page="settings" onClick={setPage} icon={<Settings2 />} label="設定" />
         </nav>
       </aside>
-      <main id="main-content" className={`main main--${page} ${hiddenUnsaved.length ? 'main--has-unsaved' : ''}`} inert={showTitle}>
+      <main id="main-content" className={`main main--${page} ${hiddenUnsaved.length ? 'main--has-unsaved' : ''}`} inert={blocked}>
         {hiddenUnsaved.length > 0 && <div className="unsaved-global" role="status">{hiddenUnsaved.map((character) => character.name).join('・')}に未保存の発言があります。再読み込みすると消えます。<button type="button" onClick={() => { setActiveId(hiddenUnsaved[0].id); setSelectedId(hiddenUnsaved[0].id); setPage('chat') }}>会話を確認</button></div>}
         {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={{ binding: director.binding, reduceMotion: preferences.reduceMotion || systemReducedMotion, voiceError: director.voiceError }} onComposerFocus={director.setComposerFocus} memories={memoryState.memories[activeId]} memoryCard={memoryState.card?.characterId === activeId ? memoryState.card : null} quiz={quiz} />}
-        {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => setPage('profile')} />}
+        {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => setPage('profile')} isLocked={unlocks.isLocked} />}
         {page === 'profile' && <ProfilePage selected={selected} affinity={conversation.affinities[selectedId]} memories={memoryState.memories[selectedId]} quizSolved={quiz.progress[selectedId].solved.length} recollection={memoryNotes.recollections[selectedId]?.text ?? ''} onForget={() => memoryNotes.forget(selectedId)} onBack={() => setPage('characters')} onStart={startConversation} />}
         {page === 'settings' && <SettingsPage preferences={preferences} onChange={setPreferences} onChat={() => setPage('chat')} playerName={profile?.name ?? ''} onPlayerNameChange={changePlayerName} onTitle={() => setShowTitle(true)} />}
       </main>
-      <nav className="mobile-nav" aria-label="画面を切り替える" inert={showTitle}>
+      <nav className="mobile-nav" aria-label="画面を切り替える" inert={blocked}>
         <NavButton current={page} page="chat" onClick={setPage} icon={<MessageCircle />} label="会話" />
         <NavButton current={page} page="characters" onClick={setPage} icon={<UserRound />} label="キャラ" />
         <NavButton current={page} page="settings" onClick={setPage} icon={<Settings2 />} label="設定" />
       </nav>
+      {!showTitle && unlocks.notice && <UnlockNotice
+        character={characters.find((character) => character.id === HIDDEN_CHARACTER)!}
+        onMeet={() => { unlocks.dismissNotice(); setSelectedId(HIDDEN_CHARACTER); setActiveId(HIDDEN_CHARACTER); setPage('chat') }}
+        onLater={unlocks.dismissNotice}
+      />}
       {showTitle && <TitleScreen
         name={profile?.name ?? ''}
         isFirstVisit={profile === null}
+        hidden={hidden}
         reduceMotion={preferences.reduceMotion || systemReducedMotion}
         onStart={(name) => { const first = profile === null; changePlayerName(name); if (first) leaveTitle('characters') }}
         onContinue={() => leaveTitle('chat')}

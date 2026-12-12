@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Play, UserRound } from 'lucide-react'
-import { characters } from './characters'
+import { characters, type CharacterId } from './characters'
 import { MAX_PLAYER_NAME } from './storage'
 
 const scenes = characters.map((character) => character.stage?.background).filter((background): background is string => Boolean(background))
@@ -9,8 +9,10 @@ const scenes = characters.map((character) => character.stage?.background).filter
  * The first screen: logo, the four heroines and where to go next. A first
  * visit asks how the characters should call the person.
  */
-export function TitleScreen({ name, isFirstVisit, reduceMotion, onStart, onContinue, onChooseCharacter }: {
+export function TitleScreen({ name, isFirstVisit, reduceMotion, hidden = [], onStart, onContinue, onChooseCharacter }: {
   name: string
+  /** Characters still locked: shown as silhouettes. */
+  hidden?: CharacterId[]
   isFirstVisit: boolean
   reduceMotion: boolean
   /** First visit: save the name (may be empty) and go on to choose a character. */
@@ -41,7 +43,7 @@ export function TitleScreen({ name, isFirstVisit, reduceMotion, onStart, onConti
       {scenes.map((background, index) => <div key={background} className={`title-scene ${index === scene ? 'is-current' : ''}`} style={{ backgroundImage: `url("${background}")` }} />)}
     </div>
     <div className="title-heroines" aria-hidden="true">
-      {characters.map((character, index) => <img key={character.id} src={character.stage?.image ?? character.image} alt="" style={{ animationDelay: `${0.25 + index * 0.12}s` }} />)}
+      {characters.map((character, index) => <img key={character.id} className={hidden.includes(character.id) ? 'is-hidden' : undefined} src={character.stage?.image ?? character.image} alt="" style={{ animationDelay: `${0.25 + index * 0.12}s` }} />)}
     </div>
     <div className="title-panel">
       <h1 id="title-heading"><img src="/logo-sidebar-transparent.png" alt="技女 GIKANO" /></h1>

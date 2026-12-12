@@ -3,13 +3,19 @@ import { ArrowLeft, Brain, Check, ChevronRight, Lock, MessageCircle, Sparkles } 
 import { characters, type Character, type CharacterId } from './characters'
 import { milestonesFor } from './memories'
 import { quizFor } from './quiz'
+import { UNLOCK_HINT } from './unlocks'
 
-export function CharacterPage({ selectedId, onSelect, onProfile }: { selectedId: CharacterId; onSelect: (id: CharacterId) => void; onProfile: () => void }) {
+export function CharacterPage({ selectedId, onSelect, onProfile, isLocked = () => false }: { selectedId: CharacterId; onSelect: (id: CharacterId) => void; onProfile: () => void; isLocked?: (id: CharacterId) => boolean }) {
   return (
     <section className="page-content character-page">
       <header className="page-header"><h1>技術から生まれた、彼女たち。</h1><p>気になる子を選んで、話しかけてみよう。</p></header>
       <div className="character-grid" role="group" aria-label="会話するキャラクター">
-        {characters.map((character, index) => <button key={character.id} className={`character-card ${selectedId === character.id ? 'is-selected' : ''}`} style={{ '--card-index': index } as CSSProperties} onClick={() => onSelect(character.id)} aria-pressed={selectedId === character.id}>
+        {characters.map((character, index) => isLocked(character.id)
+          ? <button key={character.id} className="character-card character-card--locked" style={{ '--card-index': index } as CSSProperties} disabled aria-label="まだ眠っている女の子">
+            <div className="card-visual"><img src={character.stage?.image ?? character.image} alt="" /><span className="locked-mark"><Lock size={18} aria-hidden="true" /></span></div>
+            <div className="card-content"><h2>???</h2><p>まだ眠っている。</p><span className="card-quote">{UNLOCK_HINT}</span></div>
+          </button>
+          : <button key={character.id} className={`character-card ${selectedId === character.id ? 'is-selected' : ''}`} style={{ '--card-index': index } as CSSProperties} onClick={() => onSelect(character.id)} aria-pressed={selectedId === character.id}>
           <div className="card-visual" style={{ '--character-accent': character.accent } as CSSProperties}>
             <img src={character.image} alt="" />
             {selectedId === character.id && <span className="selected-mark"><Check size={18} aria-hidden="true" /></span>}

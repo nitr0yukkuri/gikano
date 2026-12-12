@@ -535,8 +535,8 @@ test('reaching an affinity milestone plays its memory once and keeps it on the p
   await screen.findByText(first.line, {}, { timeout: 3000 })
   assert.ok(screen.getAllByText(new RegExp(`思い出「${first.title}」`)).length > 0)
   assert.deepEqual(JSON.parse(localStorage.getItem('gikano.memories.v1')).rust, [first.at])
+  await waitFor(() => assert.equal(JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.at(-1).event, first.title))
   const saved = JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust
-  assert.equal(saved.at(-1).event, first.title)
   assert.equal(saved.filter((message) => message.event === first.title).length, 1)
 
   // The profile lists it as unlocked and the rest as locked.
@@ -768,4 +768,59 @@ test('no greeting interrupts a conversation that just happened, and sending mark
   await act(async () => { submit('ただいま') })
   await screen.findByText('うん。', {}, { timeout: 3000 })
   assert.ok(Date.now() - Date.parse(JSON.parse(localStorage.getItem('gikano.visits.v1')).rust.talkedAt) < 60_000)
+})
+
+test('Assembly sleeps as a silhouette until two memories with someone else, then wakes with a notice', async () => {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  localStorage.setItem('gikano.character.v1', 'assembly')
+  const view = renderApp()
+  // A locked heroine can't be the active one.
+  await waitFor(() => assert.equal(localStorage.getItem('gikano.character.v1'), 'rust'))
+  assert.ok(document.querySelector('.title-heroines img.is-hidden'))
+  fireEvent.click(screen.getByRole('button', { name: 'キャラを選ぶ' }))
+  const locked = screen.getByRole('button', { name: 'まだ眠っている女の子' })
+  assert.ok(locked.disabled)
+  assert.equal(screen.queryByRole('button', { name: /Assembly/ }), null)
+  view.unmount()
+
+  localStorage.setItem('gikano.memories.v1', JSON.stringify({ c: [40, 60] }))
+  localStorage.setItem('gikano.affinities.v1', JSON.stringify({ rust: 35, javascript: 35, c: 62, assembly: 35 }))
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  const notice = await screen.findByRole('dialog', { name: 'Assembly が目を覚ました' })
+  assert.ok(notice)
+  assert.ok(JSON.parse(localStorage.getItem('gikano.unlocks.v1')).assembly)
+  fireEvent.click(screen.getByRole('button', { name: '会いにいく' }))
+  assert.equal(screen.queryByRole('dialog', { name: 'Assembly が目を覚ました' }), null)
+  await waitFor(() => assert.equal(localStorage.getItem('gikano.character.v1'), 'assembly'))
+})
+
+test('someone who already talked with Assembly keeps her without a notice', async () => {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  localStorage.setItem('gikano.character.v1', 'assembly')
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ assembly: [{ role: 'character', text: 'こんにちは' }, { role: 'user', text: 'やあ' }] }))
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  assert.equal(screen.queryByRole('dialog', { name: 'Assembly が目を覚ました' }), null)
+  assert.equal(localStorage.getItem('gikano.character.v1'), 'assembly')
+  assert.ok(JSON.parse(localStorage.getItem('gikano.unlocks.v1')).assembly)
+})
+
+test('the chat request tells her who the person was just talking with', async () => {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: [{ role: 'character', text: 'はじめまして' }, { role: 'user', text: 'よろしく' }, { role: 'character', text: 'ええ' }] }))
+  localStorage.setItem('gikano.visits.v1', JSON.stringify({ rust: { talkedAt: hoursAgo(2), jealousAt: hoursAgo(0.5) }, javascript: { talkedAt: hoursAgo(0.25) } }))
+  const bodies = []
+  globalThis.fetch = async (url, options) => { bodies.push(JSON.parse(options.body)); return response('……そう。') }
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  await act(async () => { submit('ただいま') })
+  await screen.findByText('……そう。', {}, { timeout: 3000 })
+  assert.equal(bodies[0].context.lastPartner.characterId, 'javascript')
+  assert.ok(bodies[0].context.lastPartner.minutesAgo >= 14 && bodies[0].context.lastPartner.minutesAgo <= 16)
+  // After talking with her, the other girl is no longer "just before".
+  await act(async () => { submit('もう一回') })
+  await waitFor(() => assert.equal(bodies.length, 2))
+  assert.equal(bodies[1].context.lastPartner, undefined)
 })
