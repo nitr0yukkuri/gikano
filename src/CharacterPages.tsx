@@ -9,7 +9,7 @@ export function CharacterPage({ selectedId, onSelect, onProfile }: { selectedId:
     <section className="page-content character-page">
       <header className="page-header"><h1>技術から生まれた、彼女たち。</h1><p>気になる子を選んで、話しかけてみよう。</p></header>
       <div className="character-grid" role="group" aria-label="会話するキャラクター">
-        {characters.map((character) => <button key={character.id} className={`character-card ${selectedId === character.id ? 'is-selected' : ''}`} onClick={() => onSelect(character.id)} aria-pressed={selectedId === character.id}>
+        {characters.map((character, index) => <button key={character.id} className={`character-card ${selectedId === character.id ? 'is-selected' : ''}`} style={{ '--card-index': index } as CSSProperties} onClick={() => onSelect(character.id)} aria-pressed={selectedId === character.id}>
           <div className="card-visual" style={{ '--character-accent': character.accent } as CSSProperties}>
             <img src={character.image} alt="" />
             {selectedId === character.id && <span className="selected-mark"><Check size={18} aria-hidden="true" /></span>}

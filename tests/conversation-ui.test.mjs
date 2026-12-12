@@ -648,3 +648,34 @@ test('a find-the-bug quiz is answered by tapping a line of code', async () => {
     Math.random = originalRandom
   }
 })
+
+test('a first visit opens the title, asks for a name and then shows the characters', async () => {
+  renderApp()
+  const title = screen.getByRole('dialog', { name: '技女 GIKANO' })
+  assert.ok(title)
+  assert.ok(document.querySelector('main').hasAttribute('inert'))
+  fireEvent.click(screen.getByRole('button', { name: 'はじめる' }))
+  fireEvent.change(screen.getByLabelText('彼女たちに、なんて呼ばれたい？'), { target: { value: '  ゆう\n ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'この名前ではじめる' }))
+  assert.equal(screen.queryByRole('dialog', { name: '技女 GIKANO' }), null)
+  assert.ok(!document.querySelector('main').hasAttribute('inert'))
+  assert.ok(screen.getByText('技術から生まれた、彼女たち。'))
+  assert.deepEqual(JSON.parse(localStorage.getItem('gikano.profile.v1')), { name: 'ゆう' })
+})
+
+test('a returning visitor continues from the title and can rename in settings', async () => {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  renderApp()
+  assert.ok(screen.getByText(/ゆう さん/))
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  assert.equal(screen.queryByRole('dialog', { name: '技女 GIKANO' }), null)
+  assert.ok(screen.getByRole('textbox', { name: 'メッセージ' }))
+  fireEvent.click(screen.getAllByRole('button', { name: '設定' })[0])
+  const field = screen.getByRole('textbox', { name: '呼ばれ方' })
+  assert.equal(field.value, 'ゆう')
+  fireEvent.change(field, { target: { value: 'ゆうき' } })
+  fireEvent.blur(field)
+  assert.deepEqual(JSON.parse(localStorage.getItem('gikano.profile.v1')), { name: 'ゆうき' })
+  fireEvent.click(screen.getByRole('button', { name: 'タイトルへ' }))
+  assert.ok(screen.getByRole('dialog', { name: '技女 GIKANO' }))
+})

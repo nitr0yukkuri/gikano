@@ -1,10 +1,10 @@
 import { characters, type CharacterId } from './characters'
 import affinityPolicy from '../shared/affinity-policy.json'
-import type { Conversations, Message, Preferences, StorageResult } from './types'
+import type { Conversations, Message, PlayerProfile, Preferences, StorageResult } from './types'
 import { milestonesFor, type Memories } from './memories'
 import { quizFor, type QuizProgress } from './quiz'
 
-const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1'] as const
+const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1', 'gikano.profile.v1'] as const
 
 // Compare against the version this tab loaded or last saved. Do not overwrite
 // data changed elsewhere, or data that could not be read at startup.
@@ -151,4 +151,20 @@ export function readQuizProgress(store: StorageStore): QuizProgress {
     }
   } catch { /* Start fresh if storage is unavailable or invalid. */ }
   return progress
+}
+
+export const MAX_PLAYER_NAME = 20
+
+/** Trims a name and drops line breaks and control characters; empty means "not set". */
+export function cleanPlayerName(value: unknown) {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_PLAYER_NAME) : ''
+}
+
+/** null until the person has gone through the title screen once. */
+export function readPlayerProfile(store: StorageStore): PlayerProfile | null {
+  try {
+    const saved: unknown = JSON.parse(store.read('gikano.profile.v1') ?? 'null')
+    if (typeof saved === 'object' && saved !== null) return { name: cleanPlayerName((saved as Record<string, unknown>).name) }
+  } catch { /* Ask again if storage is unavailable or invalid. */ }
+  return null
 }
