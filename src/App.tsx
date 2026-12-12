@@ -14,6 +14,8 @@ import { useAvatarDirector } from './avatar/use-avatar-director'
 import { useMemories } from './use-memories'
 import { useQuiz } from './use-quiz'
 import { useRecollections } from './use-recollections'
+import { useGreetings } from './use-greetings'
+import { useTimeSlot } from './use-time-slot'
 
 function App() {
   const [page, setPage] = useState<Page>('chat')
@@ -35,9 +37,10 @@ function App() {
   const active = characters.find((character) => character.id === activeId)!
   const selected = characters.find((character) => character.id === selectedId)!
   const avatarEvents = useRef<ReturnType<typeof useAvatarDirector>['events']>({})
+  const markTalked = useRef<(id: CharacterId) => void>(() => {})
   const contextFor = useRef<(id: CharacterId) => Record<string, unknown> | undefined>(() => undefined)
   const conversation = useConversation(activeId, active, reveal, chatPinnedRef, storage, reportStorage, {
-    onSend: (id) => avatarEvents.current.onSend?.(id),
+    onSend: (id) => { markTalked.current(id); avatarEvents.current.onSend?.(id) },
     onReply: (id, reply) => avatarEvents.current.onReply?.(id, reply),
     onError: (id) => avatarEvents.current.onError?.(id),
     getContext: (id) => contextFor.current(id),
@@ -70,6 +73,19 @@ function App() {
     changeAffinity: conversation.changeAffinity,
     play: director.playQuiz,
   })
+  const greetings = useGreetings({
+    storage,
+    reportStorage,
+    activeId,
+    messages: activeMessages,
+    visible: page === 'chat' && !showTitle,
+    idle: !conversation.pending && !reveal.isRevealing,
+    playerName: profile?.name,
+    addLocalLines: conversation.addLocalLines,
+    play: director.playGreeting,
+  })
+  markTalked.current = greetings.markTalked
+  const slot = useTimeSlot()
   const memoryState = useMemories({
     storage,
     reportStorage,
@@ -122,13 +138,14 @@ function App() {
     if (storageErrors.conversations && storageErrors.conversations !== 'ok') reportStorage('conversations', saveConversations(storage, conversations))
     if (storageErrors.affinities && storageErrors.affinities !== 'ok') reportStorage('affinities', save(storage, 'gikano.affinities.v1', conversation.affinities))
     if (storageErrors.recollections && storageErrors.recollections !== 'ok') reportStorage('recollections', save(storage, 'gikano.recollections.v1', memoryNotes.recollections))
+    if (storageErrors.visits && storageErrors.visits !== 'ok') reportStorage('visits', save(storage, 'gikano.visits.v1', greetings.visits))
     if (storageErrors.quiz && storageErrors.quiz !== 'ok') reportStorage('quiz', save(storage, 'gikano.quiz.v1', quiz.progress))
     if (storageErrors.profile && storageErrors.profile !== 'ok' && profile) reportStorage('profile', save(storage, 'gikano.profile.v1', profile))
     if (storageErrors.memories && storageErrors.memories !== 'ok') reportStorage('memories', save(storage, 'gikano.memories.v1', memoryState.memories))
   }
 
   return (
-    <div className={`app ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`}>
+    <div className={`app ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`} data-time={slot}>
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
       <a className="skip-link" href="#main-content">本文へ移動</a>
       {hasStorageErrors && <div className="storage-warning" role="alert">{hasStorageConflict ? '保存内容が変更されたか確認できないため、上書きを停止しました。別タブを確認し、未保存の内容をコピーしてから再読み込みしてください。' : '会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。'}<button type="button" onClick={retryStorage}>保存を再試行</button></div>}

@@ -4,7 +4,7 @@ import type { Conversations, Message, PlayerProfile, Preferences, Recollection, 
 import { milestonesFor, type Memories } from './memories'
 import { quizFor, type QuizProgress } from './quiz'
 
-const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1', 'gikano.profile.v1', 'gikano.recollections.v1'] as const
+const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1', 'gikano.profile.v1', 'gikano.recollections.v1', 'gikano.visits.v1'] as const
 
 // Compare against the version this tab loaded or last saved. Do not overwrite
 // data changed elsewhere, or data that could not be read at startup.
@@ -187,5 +187,24 @@ export function readRecollections(store: StorageStore): Partial<Record<Character
       }
     }
   } catch { /* Remember nothing if storage is unavailable or invalid. */ }
+  return result
+}
+
+const isoOrUndefined = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined
+
+/** When the person last talked with, and was greeted by, each character. */
+export function readVisits(store: StorageStore): Partial<Record<CharacterId, { talkedAt?: string; greetedAt?: string; jealousAt?: string }>> {
+  const result: Partial<Record<CharacterId, { talkedAt?: string; greetedAt?: string; jealousAt?: string }>> = {}
+  try {
+    const saved: unknown = JSON.parse(store.read('gikano.visits.v1') ?? 'null')
+    if (typeof saved === 'object' && saved !== null) {
+      for (const character of characters) {
+        const value = (saved as Record<string, unknown>)[character.id]
+        if (!value || typeof value !== 'object') continue
+        const visit = value as Record<string, unknown>
+        result[character.id] = { talkedAt: isoOrUndefined(visit.talkedAt), greetedAt: isoOrUndefined(visit.greetedAt), jealousAt: isoOrUndefined(visit.jealousAt) }
+      }
+    }
+  } catch { /* No visits if storage is unavailable or invalid. */ }
   return result
 }

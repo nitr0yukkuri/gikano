@@ -70,6 +70,12 @@ button:disabled { cursor: not-allowed; }
 .reduce-motion .stage-avatar-canvas { transition: none; }
 .stage--scene { background: #d8c5ba var(--stage-background) center / cover no-repeat; }
 .stage--scene::before { display: none; }
+/* Time of day: a light wash over the scene, slowly blended when the hour changes. */
+.stage--scene::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 2s ease, background-color 2s ease; mix-blend-mode: multiply; }
+.app[data-time="morning"] .stage--scene::after { opacity: 1; background: linear-gradient(180deg, rgb(255 244 222 / .55), rgb(255 250 240 / .15)); mix-blend-mode: soft-light; }
+.app[data-time="evening"] .stage--scene::after { opacity: 1; background: linear-gradient(180deg, rgb(255 170 120 / .38), rgb(240 130 120 / .22)); }
+.app[data-time="night"] .stage--scene::after { opacity: 1; background: linear-gradient(180deg, rgb(60 70 150 / .52), rgb(30 30 85 / .40)); }
+.reduce-motion .stage--scene::after { transition: none; }
 .stage--scene .stage-image img { object-fit: cover; object-position: center 10%; }
 .chat-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fffcfb; }
 .chat-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 24px 26px 20px; border-bottom: 1px solid #f0e3e3; background: #fffdfc; }

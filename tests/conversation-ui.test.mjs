@@ -719,3 +719,53 @@ test('after enough lines the character writes a memo, sends it with the name, an
   assert.ok(screen.getByText(/まだ何も覚えていません/))
   assert.equal(JSON.parse(localStorage.getItem('gikano.recollections.v1')).rust.text, '')
 })
+
+const greetingData = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../shared/greetings.json', import.meta.url), 'utf8'))
+const fill = (line, name, other = '') => line.replaceAll('{name}', name).replaceAll('{other}', other)
+const hoursAgo = (hours) => new Date(Date.now() - hours * 3600_000).toISOString()
+
+test('coming back after a few days, she greets the person by name and offers choices again', async () => {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: [{ role: 'character', text: 'はじめまして' }, { role: 'user', text: 'よろしく' }, { role: 'character', text: 'ええ' }] }))
+  localStorage.setItem('gikano.visits.v1', JSON.stringify({ rust: { talkedAt: hoursAgo(24 * 4) } }))
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  const expected = greetingData.rust.returning.map((line) => fill(line, 'ゆう'))
+  await waitFor(() => {
+    const saved = JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust
+    assert.ok(expected.includes(saved.at(-1).text))
+  })
+  assert.ok(JSON.parse(localStorage.getItem('gikano.visits.v1')).rust.greetedAt)
+  assert.ok(document.querySelector('.reply-choices'))
+})
+
+test('right after talking with another girl she notices, but not twice in a row', async () => {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: [{ role: 'character', text: 'はじめまして' }, { role: 'user', text: 'よろしく' }, { role: 'character', text: 'ええ' }] }))
+  localStorage.setItem('gikano.visits.v1', JSON.stringify({ rust: { talkedAt: hoursAgo(1) }, javascript: { talkedAt: hoursAgo(0.1) } }))
+  const view = renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  const expected = greetingData.rust.afterOther.map((line) => fill(line, 'ゆう', 'JavaScript'))
+  await waitFor(() => assert.ok(expected.includes(JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.at(-1).text)))
+  const count = JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.length
+  assert.ok(JSON.parse(localStorage.getItem('gikano.visits.v1')).rust.jealousAt)
+  view.unmount()
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)) })
+  assert.equal(JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.length, count)
+})
+
+test('no greeting interrupts a conversation that just happened, and sending marks the visit', async () => {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: [{ role: 'character', text: 'はじめまして' }, { role: 'user', text: 'よろしく' }, { role: 'character', text: 'ええ' }] }))
+  localStorage.setItem('gikano.visits.v1', JSON.stringify({ rust: { talkedAt: hoursAgo(1) } }))
+  globalThis.fetch = async () => response('うん。')
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)) })
+  assert.equal(JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.length, 3)
+  await act(async () => { submit('ただいま') })
+  await screen.findByText('うん。', {}, { timeout: 3000 })
+  assert.ok(Date.now() - Date.parse(JSON.parse(localStorage.getItem('gikano.visits.v1')).rust.talkedAt) < 60_000)
+})
