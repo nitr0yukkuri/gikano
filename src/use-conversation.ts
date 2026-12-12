@@ -23,6 +23,8 @@ export type ConversationEvents = {
   onSend?: (characterId: CharacterId) => void
   onReply?: (characterId: CharacterId, reply: ReplyCue) => void
   onError?: (characterId: CharacterId) => void
+  /** Extra data sent with each reply request: the person's name, remembered notes and so on. */
+  getContext?: (characterId: CharacterId) => Record<string, unknown> | undefined
 }
 
 export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>, storage: StorageStore, reportStorage: (area: StorageArea, result: StorageResult) => void, events: ConversationEvents = {}) {
@@ -76,7 +78,7 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepared }),
+        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepared, ...(events.getContext?.(characterId) ? { context: events.getContext(characterId) } : {}) }),
       })
       const data: unknown = await response.json().catch(() => null)
       if (typeof data !== 'object' || data === null) throw new Error('返事を受け取れませんでした。')

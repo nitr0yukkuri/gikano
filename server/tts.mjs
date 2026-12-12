@@ -1,20 +1,9 @@
 import { chatLimits, voiceConfig } from './chat-config.mjs'
+import { isJsonRequest, isSameOrigin } from './request-guard.mjs'
 
 const CLOUD_ENDPOINT = 'https://api.aivis-project.com/v1/tts/synthesize'
 const MAX_TEXT_CHARS = 1000
 const MAX_BODY_BYTES = 16_000
-
-// Same rule as the chat API: only the app's own origin may call this route.
-// This is not authentication; see README before exposing it publicly.
-function isSameOrigin(req, deployment) {
-  const origin = req.headers.origin
-  const host = req.headers.host?.toLowerCase()
-  if (typeof host !== 'string') return false
-  if (deployment === 'vercel') {
-    return /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/.test(host) && origin === `https://${host}`
-  }
-  return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host) && origin === `http://${host}`
-}
 
 function cloudError(status) {
   if (status === 401 || status === 403) return 'Aivis の API キーを確認してください。'
@@ -39,7 +28,7 @@ export function ttsMiddleware({ cloudApiKey, cloudModelUuid, engineUrl = 'http:/
       res.end(JSON.stringify({ error }))
     }
     if (req.method !== 'POST') return fail(405, '送信方法が正しくありません。')
-    if (!isSameOrigin(req, deployment) || !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+    if (!isSameOrigin(req, deployment) || !isJsonRequest(req)) {
       return fail(403, 'このリクエストは受け付けられません。')
     }
     let payload

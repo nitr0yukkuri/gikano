@@ -679,3 +679,43 @@ test('a returning visitor continues from the title and can rename in settings', 
   fireEvent.click(screen.getByRole('button', { name: 'タイトルへ' }))
   assert.ok(screen.getByRole('dialog', { name: '技女 GIKANO' }))
 })
+
+test('after enough lines the character writes a memo, sends it with the name, and the profile can forget it', async () => {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  const earlier = Array.from({ length: 9 }, (_, index) => ({ role: index % 2 ? 'character' : 'user', text: `前の会話${index}` }))
+  localStorage.setItem('gikano.conversations.v1', JSON.stringify({ rust: earlier }))
+  const chatBodies = []
+  const summaryBodies = []
+  globalThis.fetch = async (url, options) => {
+    const body = JSON.parse(options.body)
+    if (url === '/api/recollection') {
+      summaryBodies.push(body)
+      return { ok: true, json: async () => ({ recollection: '・ゆうは猫が好き' }) }
+    }
+    chatBodies.push(body)
+    return response('そうなんだ。')
+  }
+  renderApp()
+  // Opening the app does not summarize by itself.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  assert.equal(summaryBodies.length, 0)
+  await act(async () => { submit('猫が好きなんだ') })
+  await screen.findByText('そうなんだ。', {}, { timeout: 3000 })
+  assert.deepEqual(chatBodies[0].context, { playerName: 'ゆう' })
+  await waitFor(() => assert.equal(summaryBodies.length, 1))
+  assert.equal(summaryBodies[0].characterId, 'rust')
+  assert.equal(summaryBodies[0].messages.at(-1).content, 'そうなんだ。')
+  await waitFor(() => assert.equal(JSON.parse(localStorage.getItem('gikano.recollections.v1')).rust.text, '・ゆうは猫が好き'))
+
+  await act(async () => { submit('また明日') })
+  await waitFor(() => assert.equal(chatBodies.length, 2))
+  assert.deepEqual(chatBodies[1].context, { playerName: 'ゆう', recollection: '・ゆうは猫が好き' })
+
+  fireEvent.click(screen.getAllByRole('button', { name: /キャラ/ })[0])
+  fireEvent.click(screen.getByRole('button', { name: /紹介を見る/ }))
+  assert.ok(screen.getByText('・ゆうは猫が好き'))
+  fireEvent.click(screen.getByRole('button', { name: '忘れてもらう' }))
+  assert.equal(screen.queryByText('・ゆうは猫が好き'), null)
+  assert.ok(screen.getByText(/まだ何も覚えていません/))
+  assert.equal(JSON.parse(localStorage.getItem('gikano.recollections.v1')).rust.text, '')
+})

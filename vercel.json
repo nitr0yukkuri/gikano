@@ -11,6 +11,10 @@
     "api/tts.mjs": {
       "includeFiles": "shared/*.json",
       "maxDuration": 60
+    },
+    "api/recollection.mjs": {
+      "includeFiles": "shared/*.json",
+      "maxDuration": 60
     }
   }
 }

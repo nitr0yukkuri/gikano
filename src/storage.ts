@@ -1,10 +1,10 @@
 import { characters, type CharacterId } from './characters'
 import affinityPolicy from '../shared/affinity-policy.json'
-import type { Conversations, Message, PlayerProfile, Preferences, StorageResult } from './types'
+import type { Conversations, Message, PlayerProfile, Preferences, Recollection, StorageResult } from './types'
 import { milestonesFor, type Memories } from './memories'
 import { quizFor, type QuizProgress } from './quiz'
 
-const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1', 'gikano.profile.v1'] as const
+const storageKeys = ['gikano.preferences.v1', 'gikano.character.v1', 'gikano.affinities.v1', 'gikano.conversations.v1', 'gikano.rust-affinity.v1', 'gikano.memories.v1', 'gikano.quiz.v1', 'gikano.profile.v1', 'gikano.recollections.v1'] as const
 
 // Compare against the version this tab loaded or last saved. Do not overwrite
 // data changed elsewhere, or data that could not be read at startup.
@@ -167,4 +167,25 @@ export function readPlayerProfile(store: StorageStore): PlayerProfile | null {
     if (typeof saved === 'object' && saved !== null) return { name: cleanPlayerName((saved as Record<string, unknown>).name) }
   } catch { /* Ask again if storage is unavailable or invalid. */ }
   return null
+}
+
+export const MAX_RECOLLECTION_CHARS = 400
+
+export function readRecollections(store: StorageStore): Partial<Record<CharacterId, Recollection>> {
+  const result: Partial<Record<CharacterId, Recollection>> = {}
+  try {
+    const saved: unknown = JSON.parse(store.read('gikano.recollections.v1') ?? 'null')
+    if (typeof saved === 'object' && saved !== null) {
+      for (const character of characters) {
+        const value = (saved as Record<string, unknown>)[character.id] as Record<string, unknown> | undefined
+        if (!value || typeof value !== 'object' || typeof value.text !== 'string') continue
+        result[character.id] = {
+          text: value.text.slice(0, MAX_RECOLLECTION_CHARS),
+          summarizedAt: Number.isInteger(value.summarizedAt) && (value.summarizedAt as number) >= 0 ? value.summarizedAt as number : 0,
+          updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : '',
+        }
+      }
+    }
+  } catch { /* Remember nothing if storage is unavailable or invalid. */ }
+  return result
 }

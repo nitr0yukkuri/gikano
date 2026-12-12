@@ -222,6 +222,12 @@ button:disabled { cursor: not-allowed; }
 .quiz-code code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Noto Sans Mono', monospace; font-size: 13px; white-space: pre; }
 .quiz-code-number { flex-shrink: 0; width: 18px; color: #b19aa0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; text-align: right; }
 .conversation-layout--novel:not(.is-log-open) .chat-panel:has(.quiz-lines) { max-height: min(calc(100% - 110px), max(60%, 430px)); }
+.profile-recollection { margin-top: 24px; padding: 14px 16px; border: 1px solid #ecdfe0; border-radius: 10px; background: #fffaf9; }
+.profile-recollection h2 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 14px; }
+.profile-recollection h2 svg { color: #b75f70; }
+.profile-recollection p { margin: 0; color: #3e3033; font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+.profile-recollection .profile-recollection-empty { color: #7a6066; font-size: 12px; }
+.profile-recollection .title-link { min-height: 30px; margin-top: 4px; padding: 0; }
 .profile-quiz { margin: 18px 0 0; color: #6b5258; font-size: 13px; }
 .profile-quiz strong { color: #a6505b; font-size: 16px; }
 
