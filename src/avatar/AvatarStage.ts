@@ -48,6 +48,7 @@ export class AvatarStage {
   private nextBlink = 2.5 + Math.random() * 2
   private yaw = 0
   private yawTarget = 0
+  private fullBody = false
   private lastTurnAt = -Infinity
   private petLevel = 0
   private petCount = 0
@@ -122,6 +123,12 @@ export class AvatarStage {
   }
 
   setReduceMotion(value: boolean) { this.options.reduceMotion = value }
+  setFullBody(value: boolean) {
+    if (this.fullBody === value) return
+    this.fullBody = value
+    if (!value) this.yawTarget = 0
+    this.resize()
+  }
   setThinking(value: boolean) {
     if (this.thinking && !value && this.blinkClock > 1.2) this.nextBlink = Math.min(this.nextBlink, this.blinkClock)
     this.thinking = value
@@ -277,7 +284,7 @@ export class AvatarStage {
     }
 
     // Turning: back to the front when talking or after a few seconds.
-    if (talking || performance.now() - this.lastTurnAt > 6000) this.yawTarget = 0
+    if (!this.fullBody && (talking || performance.now() - this.lastTurnAt > 6000)) this.yawTarget = 0
     this.yaw += (this.yawTarget - this.yaw) * Math.min(1, delta * 6)
     this.vrm.scene.rotation.y = this.yaw
 
@@ -314,24 +321,27 @@ export class AvatarStage {
   private observeSize() {
     const parent = this.canvas.parentElement
     if (!parent) return
-    const resize = () => {
-      const width = Math.max(1, parent.clientWidth)
-      const height = Math.max(1, parent.clientHeight)
-      this.renderer.setSize(width, height, false)
-      const aspect = width / height
-      this.camera.aspect = aspect
-      // The dialogue window covers the lower part of the stage, so keep the
-      // face in the upper third. Tall phone screens: head to waist.
-      const visible = aspect < 0.9 ? 1.1 : aspect < 1.5 ? 0.95 : 0.7
-      const centerY = aspect < 0.9 ? 1.19 : aspect < 1.5 ? 1.12 : 1.22
-      const distance = (visible / 2) / Math.tan(deg(this.camera.fov / 2))
-      this.camera.position.set(0, centerY + 0.03, distance)
-      this.camera.lookAt(0, centerY, 0)
-      this.camera.updateProjectionMatrix()
-    }
-    this.observer = new ResizeObserver(resize)
+    this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(parent)
-    resize()
+    this.resize()
+  }
+
+  private resize() {
+    const parent = this.canvas.parentElement
+    if (!parent) return
+    const width = Math.max(1, parent.clientWidth)
+    const height = Math.max(1, parent.clientHeight)
+    this.renderer.setSize(width, height, false)
+    const aspect = width / height
+    // All four rigs stand 1.55 m tall. Leave space for gestures and fit the
+    // arm span as well as height in a narrow portrait viewport.
+    const visible = this.fullBody ? Math.max(1.88, 1.28 / aspect) : aspect < 0.9 ? 1.1 : aspect < 1.5 ? 0.95 : 0.7
+    const centerY = this.fullBody ? 0.83 : aspect < 0.9 ? 1.19 : aspect < 1.5 ? 1.12 : 1.22
+    const distance = (visible / 2) / Math.tan(deg(this.camera.fov / 2))
+    this.camera.aspect = aspect
+    this.camera.position.set(0, centerY + 0.03, distance)
+    this.camera.lookAt(0, centerY, 0)
+    this.camera.updateProjectionMatrix()
   }
 
   /**

@@ -9,13 +9,14 @@ const ROTATE_PER_PX = 0.012
  * The character's stage area: petting (drag or tap) shows hearts, and horizontal
  * scrolling or a two-finger swipe turns a 3D character.
  */
-export function StageInteraction({ children, characterName, onPet, onRotate, canRotate, reduceMotion }: {
+export function StageInteraction({ children, characterName, onPet, onRotate, canRotate, reduceMotion, fullBody }: {
   children: ReactNode
   characterName: string
   onPet: (x: number, y: number, width: number, height: number) => boolean
   onRotate: (radians: number) => boolean
   canRotate: boolean
   reduceMotion: boolean
+  fullBody: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [hearts, setHearts] = useState<Heart[]>([])
@@ -88,8 +89,7 @@ export function StageInteraction({ children, characterName, onPet, onRotate, can
     const dx = x - previous.x
     const dy = y - previous.y
     pointers.current.set(event.pointerId, { ...previous, x, y })
-    if (pointers.current.size >= 2) {
-      // Two fingers: turn the character.
+    if ((fullBody && canRotate) || pointers.current.size >= 2) {
       if (canRotate && onRotate(dx / pointers.current.size * ROTATE_PER_PX)) setHint(false)
       return
     }
@@ -123,6 +123,6 @@ export function StageInteraction({ children, characterName, onPet, onRotate, can
     <div className="stage-hearts" aria-hidden="true">
       {hearts.map((heart) => <span key={heart.id} className={heart.big ? 'is-big' : undefined} style={{ left: heart.x, top: heart.y, '--heart-size': `${heart.size}px`, '--heart-drift': `${heart.drift}px`, '--heart-tilt': `${heart.tilt}deg` } as CSSProperties}>♥</span>)}
     </div>
-    {hint && <p className="stage-hint" aria-hidden="true">{canRotate ? `${characterName}をなでる・横スクロールで向きを変える` : `${characterName}をなでる`}</p>}
+    {hint && <p className="stage-hint" aria-hidden="true">{fullBody && canRotate ? '横にドラッグして回転' : canRotate ? `${characterName}をなでる・横スクロールで向きを変える` : `${characterName}をなでる`}</p>}
   </div>
 }

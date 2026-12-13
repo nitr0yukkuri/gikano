@@ -37,6 +37,18 @@ function renderApp() {
   return render(React.createElement(React.StrictMode, null, React.createElement(App)))
 }
 
+test('returning from the full-body view restores the draft and the open conversation log', () => {
+  renderApp()
+  const textbox = screen.getByRole('textbox', { name: 'メッセージ' })
+  fireEvent.change(textbox, { target: { value: '書きかけ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'ログ' }))
+  fireEvent.click(screen.getByRole('button', { name: '全身を見る' }))
+  assert.equal(screen.queryByRole('textbox', { name: 'メッセージ' }), null)
+  fireEvent.click(screen.getByRole('button', { name: '会話に戻る' }))
+  assert.equal(screen.getByRole('textbox', { name: 'メッセージ' }).value, '書きかけ')
+  assert.ok(screen.getByRole('button', { name: 'ログを閉じる' }))
+})
+
 test('new replies reveal gradually for Rust and JavaScript, including a choice reply', async () => {
   const originalMatchMedia = window.matchMedia
   const originalSetTimeout = window.setTimeout
