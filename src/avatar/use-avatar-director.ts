@@ -4,7 +4,7 @@ import type { ConversationEvents, ReplyCue } from '../use-conversation'
 import type { useDialogueReveal } from '../use-dialogue-reveal'
 import { voicePlayer } from '../voice/voice-player'
 import type { AvatarStage } from './AvatarStage'
-import { planReply } from './gestures'
+import { gestureOffset, planReply, silentMouthLevel } from './gestures'
 import { speakableText } from '../MessageText'
 
 export type AvatarBinding = {
@@ -44,6 +44,10 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
   const [voiceError, setVoiceError] = useState('')
 
   const canSpeak = (character: Character) => voiceRef.current && character.avatar?.voice === true && voicePlayer.supported
+  const currentReveal = () => {
+    const current = revealRef.current
+    return current.isRevealing && current.playback?.characterId === activeRef.current.id ? current : null
+  }
 
   const speak = useCallback((character: Character, text: string, emotion: string, paceReveal: boolean) => {
     if (!canSpeak(character)) return
@@ -79,12 +83,10 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
       current.stage.rotateBy(radians)
       return true
     },
-    isTalking: () => voicePlayer.speaking || revealRef.current.isRevealing,
+    isTalking: () => voicePlayer.speaking || currentReveal() !== null,
     mouthLevel: (time) => {
       if (voicePlayer.speaking) return voicePlayer.level()
-      // Without sound, move the mouth while the line is being shown.
-      if (revealRef.current.isRevealing) return 0.22 + 0.22 * Math.abs(Math.sin(time * 13)) + 0.1 * Math.abs(Math.sin(time * 5.3))
-      return voicePlayer.level()
+      return silentMouthLevel(currentReveal()?.currentGrapheme ?? '', time)
     },
   }), [speak])
 
@@ -101,7 +103,16 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
       const plan = planReply(reply)
       const stage = stageFor(characterId)
       stage?.setThinking(false)
-      stage?.play(plan.main ? [plan.main] : [], plan.after)
+      const main = plan.main
+      const offset = gestureOffset(reply.text, main)
+      if (stage && main && offset > 0) {
+        stage.play([], plan.after)
+        revealRef.current.onRevealAt(offset, () => {
+          if (stageFor(characterId) === stage) stage.play([main], plan.after)
+        })
+      } else {
+        stage?.play(main ? [main] : [], plan.after)
+      }
       const character = activeRef.current
       if (character.id === characterId) speak(character, reply.text, plan.emotion, true)
     },

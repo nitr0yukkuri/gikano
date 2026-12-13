@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
 const { characters } = await vite.ssrLoadModule('/src/characters.ts')
-const { chooseVariant, motionNames, extraMotionNames } = await vite.ssrLoadModule('/src/avatar/gestures.ts')
+const { chooseVariant, motionNames, extraMotionNames, gestureOffset, planReply, silentMouthLevel } = await vite.ssrLoadModule('/src/avatar/gestures.ts')
 after(() => vite.close())
 
 const publicFile = (path) => new URL(`../public${path}`, import.meta.url)
@@ -57,6 +57,27 @@ test('JavaScript has her own motions and plays them for her reactions', () => {
   assert.equal(chooseVariant('Surprised', avatar.variants, () => false, () => 0), 'Surprised')
   // Rust keeps her own set.
   assert.equal(chooseVariant('Happy', characters.find((character) => character.id === 'rust').avatar.variants, all, () => 0), 'Happy')
+})
+
+test('short acknowledgements nod and longer spoken gestures follow the phrase being revealed', () => {
+  const reply = text => planReply({ text, gesture: 'talk', affinityDelta: 0 }).main
+  assert.equal(reply('うん。'), 'Nod')
+  assert.equal(reply('いいね。'), null)
+  const line = 'そうだね、……つまり、一番大事なのは一緒に楽しみながら試してみることだよ。'
+  assert.equal(reply(line), 'TalkShort')
+  assert.equal(gestureOffset(line, 'TalkShort'), line.indexOf('つまり'))
+  for (const pause of ['、', '。', '…', ' ', '\n', '']) assert.equal(silentMouthLevel(pause, 1), 0)
+  assert.ok(silentMouthLevel('う', 1) > 0)
+})
+
+test('the JavaScript blink expression drives a default-open face morph', () => {
+  const model = gltfJson('/models/javascript/javascript.vrm')
+  const [bind] = model.extensions.VRMC_vrm.expressions.preset.blink.morphTargetBinds
+  const mesh = model.meshes[model.nodes[bind.node].mesh]
+  assert.equal(bind.weight, 1)
+  assert.equal(mesh.weights[bind.index], 0)
+  const prim = mesh.primitives.find(prim => prim.targets?.[bind.index]?.POSITION !== undefined)
+  assert.equal(model.accessors[prim.targets[bind.index].POSITION].count, model.accessors[prim.attributes.POSITION].count)
 })
 
 test('C has her own quiet motions and uses them for thinking, making a point, sulking and being praised', () => {

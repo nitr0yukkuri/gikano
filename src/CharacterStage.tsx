@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Heart } from 'lucide-react'
 import affinityPolicy from '../shared/affinity-policy.json'
 import type { Character } from './characters'
@@ -12,8 +12,9 @@ const initialAffinity = affinityPolicy.initial
 
 export type StageAvatarProps = { binding: AvatarBinding; reduceMotion: boolean; voiceError: string }
 
-export function CharacterStage({ character, affinity, avatar, memories = [], memoryCard = null }: { character: Character; affinity: number | null; avatar?: StageAvatarProps; memories?: number[]; memoryCard?: MemoryCard | null }) {
+export function CharacterStage({ character, affinity, avatar, fullBody, memories = [], memoryCard = null }: { character: Character; affinity: number | null; avatar?: StageAvatarProps; fullBody: boolean; memories?: number[]; memoryCard?: MemoryCard | null }) {
   const value = affinity ?? initialAffinity
+  const [canRotate, setCanRotate] = useState(false)
   const percentage = (value - affinityPolicy.min) / (affinityPolicy.max - affinityPolicy.min) * 100
   const style = { '--character-accent': character.accent, '--stage-background': character.stage ? `url("${character.stage.background}")` : undefined } as CSSProperties
   return <section className={`stage ${character.stage ? 'stage--scene' : ''}`} style={style} aria-label={`${character.name}の表示`}>
@@ -41,7 +42,8 @@ export function CharacterStage({ character, affinity, avatar, memories = [], mem
     <StageInteraction
       key={character.id}
       characterName={character.name}
-      canRotate={Boolean(character.avatar && avatar)}
+      fullBody={fullBody}
+      canRotate={canRotate}
       reduceMotion={avatar?.reduceMotion ?? false}
       onPet={(x, y, width, height) => avatar ? avatar.binding.pet(x, y, width, height) : y < height * 0.32}
       onRotate={(radians) => avatar ? avatar.binding.rotate(radians) : false}
@@ -49,7 +51,7 @@ export function CharacterStage({ character, affinity, avatar, memories = [], mem
       {(() => {
         const image = <img key={character.id} src={character.stage?.image ?? character.image} alt={`${character.name}のキャラクターイメージ`} />
         return character.avatar && avatar
-          ? <AvatarView key={character.id} character={character} binding={avatar.binding} reduceMotion={avatar.reduceMotion} fallback={image} />
+          ? <AvatarView key={character.id} character={character} binding={avatar.binding} reduceMotion={avatar.reduceMotion} fullBody={fullBody} onReadyChange={setCanRotate} fallback={image} />
           : image
       })()}
     </StageInteraction>

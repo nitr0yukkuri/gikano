@@ -8,7 +8,7 @@ function supportsWebGL() {
 }
 
 /** Shows the character's 3D model; keeps the still image until it is ready or if 3D is unavailable. */
-export function AvatarView({ character, binding, reduceMotion, fallback }: { character: Character; binding: AvatarBinding; reduceMotion: boolean; fallback: ReactNode }) {
+export function AvatarView({ character, binding, reduceMotion, fullBody, onReadyChange, fallback }: { character: Character; binding: AvatarBinding; reduceMotion: boolean; fullBody: boolean; onReadyChange: (ready: boolean) => void; fallback: ReactNode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<import('./AvatarStage').AvatarStage | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() => supportsWebGL() ? 'loading' : 'failed')
@@ -28,6 +28,7 @@ export function AvatarView({ character, binding, reduceMotion, fallback }: { cha
       stageRef.current = stage
       setStatus('ready')
       binding.attach(character.id, stage)
+      onReadyChange(true)
     }).catch((error: unknown) => {
       console.warn('3D character could not be shown', error)
       if (!cancelled) setStatus('failed')
@@ -37,12 +38,14 @@ export function AvatarView({ character, binding, reduceMotion, fallback }: { cha
       if (stage) binding.detach(stage)
       stage?.dispose()
       stageRef.current = null
+      onReadyChange(false)
     }
     // reduceMotion is applied below without reloading the model.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [character.id, config, binding])
+  }, [character.id, config, binding, onReadyChange])
 
-  useEffect(() => { stageRef.current?.setReduceMotion(reduceMotion) }, [reduceMotion])
+  useEffect(() => { stageRef.current?.setReduceMotion(reduceMotion) }, [reduceMotion, status])
+  useEffect(() => { stageRef.current?.setFullBody(fullBody) }, [fullBody, status])
 
   return <div className={`stage-avatar stage-avatar--${status}`}>
     {status !== 'ready' && fallback}

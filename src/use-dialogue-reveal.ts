@@ -17,12 +17,15 @@ function baseDelay(previous: string, next: string) {
 export function useDialogueReveal(reduceMotion: boolean) {
   const [playback, setPlayback] = useState<Playback | null>(null)
   const [count, setCount] = useState(0)
+  const cue = useRef<{ offset: number; play: () => void } | null>(null)
+  const text = playback?.parts.slice(0, count).join('') ?? ''
   // Stretches the reveal so it ends with the character's voice.
   const [scale, setScale] = useState(1)
   const latest = useRef({ playback, count })
   latest.current = { playback, count }
 
   function start(characterId: CharacterId, messageIndex: number, text: string) {
+    cue.current = null
     const parts = splitGraphemes(text)
     setPlayback({ characterId, messageIndex, parts })
     setCount(reduceMotion ? parts.length : Math.min(1, parts.length))
@@ -39,8 +42,24 @@ export function useDialogueReveal(reduceMotion: boolean) {
   }
 
   function showAll() {
+    cue.current = null
     if (playback) setCount(playback.parts.length)
   }
+
+  function onRevealAt(offset: number, play: () => void) {
+    cue.current = { offset, play }
+  }
+
+  useEffect(() => {
+    if (!cue.current || !playback) return
+    if (reduceMotion || count >= playback.parts.length) {
+      cue.current = null
+    } else if (text.length > cue.current.offset) {
+      const { play } = cue.current
+      cue.current = null
+      play()
+    }
+  }, [playback, count, text, reduceMotion])
 
   useEffect(() => {
     if (!playback || count >= playback.parts.length) return
@@ -57,11 +76,13 @@ export function useDialogueReveal(reduceMotion: boolean) {
 
   return {
     playback,
-    text: playback?.parts.slice(0, count).join('') ?? '',
+    text,
+    currentGrapheme: playback?.parts[count - 1] ?? '',
     remaining: playback?.parts.slice(count).join('') ?? '',
     isRevealing: !!playback && count < playback.parts.length,
     start,
     showAll,
+    onRevealAt,
     pace,
   }
 }

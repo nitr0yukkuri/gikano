@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
-import { ChevronRight, Heart, Puzzle, ScrollText, Send, Sparkles } from 'lucide-react'
+import { ChevronRight, Heart, MessageCircle, Puzzle, Scan, ScrollText, Send, Sparkles } from 'lucide-react'
 import type { Character } from './characters'
 import type { useConversation } from './use-conversation'
 import type { useDialogueReveal } from './use-dialogue-reveal'
@@ -35,13 +35,18 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
   function chooseReply(choice: string) { void sendText(choice, 'choice') }
   // Novel-style window: show the latest exchange; earlier lines are in the log.
   const [logOpen, setLogOpen] = useState(false)
+  const [fullBody, setFullBody] = useState(false)
   const messages = conversations[activeId]
   const lastUser = messages.map((message) => message.role).lastIndexOf('user')
   const firstCurrent = Math.max(0, lastUser)
   return (
-    <div className={`conversation-layout conversation-layout--novel ${logOpen ? 'is-log-open' : ''}`} style={{ '--character-accent': active.accent } as CSSProperties}>
-      <CharacterStage character={active} affinity={affinities[activeId]} avatar={avatar} memories={memories} memoryCard={memoryCard} />
-      <section className="chat-panel" aria-label={`${active.name}との会話`}>
+    <div className={`conversation-layout conversation-layout--novel ${logOpen ? 'is-log-open' : ''} ${fullBody ? 'is-full-body' : ''}`} style={{ '--character-accent': active.accent } as CSSProperties}>
+      <CharacterStage character={active} fullBody={fullBody} affinity={affinities[activeId]} avatar={avatar} memories={memories} memoryCard={memoryCard} />
+      <button type="button" className="framing-toggle" aria-controls="conversation-panel" aria-expanded={!fullBody} onClick={() => setFullBody(value => !value)}>
+        {fullBody ? <MessageCircle size={16} aria-hidden="true" /> : <Scan size={16} aria-hidden="true" />}
+        {fullBody ? '会話に戻る' : '全身を見る'}
+      </button>
+      <section id="conversation-panel" className="chat-panel" hidden={fullBody} aria-label={`${active.name}との会話`}>
         <header className="chat-header">
           <div className="chat-identity"><img src={active.image} alt="" /><div><span className="chat-overline"><Heart size={10} fill="currentColor" aria-hidden="true" /> ふたりの会話</span><h1>{active.name}</h1></div></div>
           <div className="chat-actions">
