@@ -116,8 +116,20 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
         Explain: ['Point', 'Explain'],
         Ask: ['Point', 'Ask'],
       },
+      // Mouth line found in Blender: x -0.0005, depth -0.100, height 1.3305 (bounds ±0.4955 × ±0.202 × 1.55).
+      mouth: {
+        material: 'Material_js_body',
+        boundsMin: [-0.49551862478256226, -0.20199942588806152, 0],
+        boundsSize: [0.9910372495651245, 0.40399885177612305, 1.5499999523162842],
+        center: [0.4995, 0.2525, 0.8584],
+        radiusX: 0.0080,
+        maxOpen: 0.0068,
+        depthWindow: 0.05,
+        upper: 0.30,
+      },
       fabric: { materials: ['Material_js_body'], minRoughness: 0.55, reflection: 0.6 },
-      voice: false,
+      // Voice: AivisHub "大日椛_T2モデル" through Aivis Cloud API (shared/voice-config.json).
+      voice: true,
     },
   },
   c: {

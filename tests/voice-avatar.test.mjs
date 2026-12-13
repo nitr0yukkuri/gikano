@@ -44,7 +44,7 @@ test('with an Aivis Cloud API key the line goes to the cloud and the key stays o
   assert.equal(result.calls[0].url, 'https://api.aivis-project.com/v1/tts/synthesize')
   assert.equal(result.calls[0].init.headers.Authorization, 'Bearer aivis_secret')
   const body = JSON.parse(result.calls[0].init.body)
-  assert.equal(body.model_uuid, 'model-uuid')
+  assert.equal(body.model_uuid, voiceConfig.rust.cloudModelUuid)
   assert.equal(body.text, 'こんにちは。')
   assert.equal(body.output_format, 'mp3')
   assert.ok(!String(result.body).includes('aivis_secret'))
@@ -52,7 +52,7 @@ test('with an Aivis Cloud API key the line goes to the cloud and the key stays o
 
 test('the voice route rejects other sites, unknown characters, empty lines and missing settings', async () => {
   assert.equal((await callTts({ origin: 'http://evil.example' })).status, 403)
-  assert.equal((await callTts({ payload: { characterId: 'javascript', text: 'やっほー' } })).status, 404)
+  assert.equal((await callTts({ payload: { characterId: 'c', text: 'こんにちは' } })).status, 404)
   assert.equal((await callTts({ payload: { characterId: 'rust', text: '   ' } })).status, 400)
   assert.equal((await callTts({ payload: { characterId: 'rust', text: 'あ'.repeat(1001) } })).status, 413)
   const deployed = await callTts({ options: { deployment: 'vercel' }, origin: 'https://gikano.example', host: 'gikano.example' })
@@ -60,11 +60,28 @@ test('the voice route rejects other sites, unknown characters, empty lines and m
   assert.match(JSON.parse(deployed.body).error, /AIVIS_API_KEY/)
 })
 
-test('the cloud uses the model in voice-config.json unless AIVIS_MODEL_UUID is set', async () => {
-  const result = await callTts({ options: { cloudApiKey: 'k' } })
+test('each character speaks with her own model in voice-config.json, even when AIVIS_MODEL_UUID is set', async () => {
+  const result = await callTts({ options: { cloudApiKey: 'k', cloudModelUuid: 'fallback-model' } })
   assert.equal(result.status, 200)
   assert.equal(JSON.parse(result.calls[0].init.body).model_uuid, voiceConfig.rust.cloudModelUuid)
   assert.equal(voiceConfig.rust.cloudModelUuid, '7fc08a41-b64d-456d-8b22-8e1284674775')
+})
+
+test('JavaScript speaks with 大日椛_T2 through the cloud, with a style for each mood', async () => {
+  assert.equal(voiceConfig.javascript.cloudModelUuid, 'fb04b883-13cb-40ef-b0ea-fad060a408e8')
+  for (const [emotion, style] of [['happy', 'Positive'], ['sad', 'Negative'], ['normal', 'ノーマル']]) {
+    const result = await callTts({ payload: { characterId: 'javascript', text: 'やっほー！', emotion }, options: { cloudApiKey: 'k' } })
+    assert.equal(result.status, 200)
+    const body = JSON.parse(result.calls[0].init.body)
+    assert.equal(body.model_uuid, voiceConfig.javascript.cloudModelUuid)
+    assert.equal(body.style_name, style)
+    assert.equal(body.speaking_rate, voiceConfig.javascript.speakingRate)
+  }
+  // Without a cloud key there is no local engine style for her yet, so it explains what to set.
+  const local = await callTts({ payload: { characterId: 'javascript', text: 'やっほー！' } })
+  assert.equal(local.status, 503)
+  assert.match(JSON.parse(local.body).error, /AIVIS_API_KEY/)
+  assert.equal(local.calls.length, 0)
 })
 
 test('voice errors explain what to check', async () => {
