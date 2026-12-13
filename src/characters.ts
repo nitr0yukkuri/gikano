@@ -1,5 +1,6 @@
 import type profiles from '../shared/character-profiles.json'
 import names from '../shared/character-names.json'
+import type { ExtraMotionName, MotionVariants } from './avatar/gestures'
 
 export type CharacterId = keyof typeof profiles
 
@@ -7,6 +8,10 @@ export type CharacterId = keyof typeof profiles
 export interface AvatarConfig {
   model: string
   motionsBase: string
+  /** Her own motions on top of the shared set, in motionsBase. */
+  extraMotions?: ExtraMotionName[]
+  /** Which motions she plays in place of the shared ones (chosen at random). */
+  variants?: MotionVariants
   /** Face material and Blender "Generated" coordinates of the mouth (see rc_mouth.py). */
   mouth?: {
     material: string
@@ -98,6 +103,34 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
     ],
     image: '/characters/javascript.png', accent: '#b28a36',
     stage: { image: '/characters/javascript-cutout.png', background: '/scene/javascript.webp' },
+    avatar: {
+      model: '/models/javascript/javascript.vrm',
+      motionsBase: '/models/javascript/motions/',
+      // Restless and cheerful: a peace sign or a spin when happy, a hop when surprised, pointing when making a point.
+      extraMotions: ['Peace', 'Hop', 'Spin', 'Point'],
+      variants: {
+        Happy: ['Peace', 'Spin', 'Happy'],
+        Shy: ['Peace', 'Shy'],
+        Surprised: ['Hop', 'Surprised'],
+        Emphasize: ['Point', 'Emphasize'],
+        Explain: ['Point', 'Explain'],
+        Ask: ['Point', 'Ask'],
+      },
+      // Mouth line found in Blender: x -0.0005, depth -0.100, height 1.3305 (bounds ±0.4955 × ±0.202 × 1.55).
+      mouth: {
+        material: 'Material_js_body',
+        boundsMin: [-0.49551862478256226, -0.20199942588806152, 0],
+        boundsSize: [0.9910372495651245, 0.40399885177612305, 1.5499999523162842],
+        center: [0.4995, 0.2525, 0.8584],
+        radiusX: 0.0080,
+        maxOpen: 0.0068,
+        depthWindow: 0.05,
+        upper: 0.30,
+      },
+      fabric: { materials: ['Material_js_body'], minRoughness: 0.55, reflection: 0.6 },
+      // Voice: AivisHub "大日椛_T2モデル" through Aivis Cloud API (shared/voice-config.json).
+      voice: true,
+    },
   },
   c: {
     id: 'c',
@@ -114,6 +147,36 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
     ],
     image: '/characters/c.png', accent: '#455a78',
     stage: { image: '/characters/c-cutout.png', background: '/scene/c.webp' },
+    avatar: {
+      model: '/models/c/c.vrm',
+      motionsBase: '/models/c/motions/',
+      // Quiet and strict, but caring: arms crossed while thinking it over, a hand on the hip to make a point,
+      // a small sigh instead of sulking, and looking away when praised.
+      extraMotions: ['ArmsCrossed', 'Sigh', 'HandOnHip', 'LookAway'],
+      variants: {
+        Think: ['ArmsCrossed', 'Think'],
+        Emphasize: ['HandOnHip', 'ArmsCrossed', 'Emphasize'],
+        Explain: ['HandOnHip', 'Explain'],
+        Pout: ['Sigh', 'Pout'],
+        Sad: ['Sigh', 'Sad'],
+        Shy: ['LookAway', 'Shy'],
+        Happy: ['LookAway', 'Happy'],
+      },
+      // Mouth line found in Blender: x 0.000, depth -0.0846, height 1.3484 (bounds ±0.4669 × ±0.1587 × 1.55).
+      mouth: {
+        material: 'Material_c_body',
+        boundsMin: [-0.466877281665802, -0.15874691307544708, 0],
+        boundsSize: [0.933754563331604, 0.31749382615089417, 1.5500000715255737],
+        center: [0.5, 0.2335, 0.8699],
+        radiusX: 0.0080,
+        maxOpen: 0.0062,
+        depthWindow: 0.05,
+        upper: 0.30,
+      },
+      fabric: { materials: ['Material_c_body'], minRoughness: 0.6, reflection: 0.55 },
+      // Voice: AivisHub "鰻川叶恵_T3モデル" through Aivis Cloud API (shared/voice-config.json).
+      voice: true,
+    },
   },
   assembly: {
     id: 'assembly',
@@ -130,6 +193,35 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
     ],
     image: '/characters/assembly.png', accent: '#839d3c',
     stage: { image: '/characters/assembly-cutout.png', background: '/scene/assembly.webp' },
+    avatar: {
+      model: '/models/assembly/assembly.vrm',
+      motionsBase: '/models/assembly/motions/',
+      // Quiet and curious, still learning what feelings are: a hand on her chest to check a new feeling,
+      // peeking into the person's face, freezing and rebooting when surprised, and watching closely.
+      extraMotions: ['HandOnChest', 'PeekIn', 'FreezeReboot', 'Observe'],
+      variants: {
+        Happy: ['HandOnChest', 'Happy'],
+        Shy: ['HandOnChest', 'Shy'],
+        Ask: ['PeekIn', 'Ask'],
+        Surprised: ['FreezeReboot', 'Surprised'],
+        Think: ['Observe', 'Think'],
+        Explain: ['Observe', 'Explain'],
+      },
+      // Mouth line found in Blender: x -0.001, depth -0.1185, height 1.3432 (bounds ±0.4941 × ±0.1902 × 1.55).
+      mouth: {
+        material: 'Material_assembly_body',
+        boundsMin: [-0.49410703778266907, -0.1901562511920929, 0],
+        boundsSize: [0.9882140755653381, 0.3803125023841858, 1.5500000715255737],
+        center: [0.499, 0.1884, 0.8666],
+        radiusX: 0.0080,
+        maxOpen: 0.0062,
+        depthWindow: 0.05,
+        upper: 0.30,
+      },
+      fabric: { materials: ['Material_assembly_body'], minRoughness: 0.55, reflection: 0.6 },
+      // Voice: AivisHub "リダ / Lida（感情表現モデル）" through Aivis Cloud API (shared/voice-config.json).
+      voice: true,
+    },
   },
 }
 

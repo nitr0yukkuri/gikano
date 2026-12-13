@@ -5,7 +5,23 @@ export const motionNames = [
   'Idle', 'Listen', 'Aizuchi', 'Nod', 'Talk', 'TalkShort', 'Explain', 'Emphasize', 'Ask', 'Think',
   'Happy', 'Wave', 'Bow', 'Shy', 'Pout', 'Sad', 'Surprised', 'Comfort',
 ] as const
-export type MotionName = (typeof motionNames)[number]
+/** Motions only some characters have (listed in their avatar config as extraMotions). */
+export const extraMotionNames = ['Peace', 'Hop', 'Spin', 'Point', 'ArmsCrossed', 'Sigh', 'HandOnHip', 'LookAway', 'HandOnChest', 'PeekIn', 'FreezeReboot', 'Observe'] as const
+export type CoreMotionName = (typeof motionNames)[number]
+export type ExtraMotionName = (typeof extraMotionNames)[number]
+export type MotionName = CoreMotionName | ExtraMotionName
+/** Per-character alternatives: when a motion is asked for, one of these plays instead. */
+export type MotionVariants = Partial<Record<CoreMotionName, MotionName[]>>
+
+/**
+ * Picks the motion a character actually plays: one of her variants for the
+ * requested motion (only those that are loaded), or the motion itself.
+ */
+export function chooseVariant(name: MotionName, variants: MotionVariants | undefined, available: (name: MotionName) => boolean, random = Math.random): MotionName {
+  const options = (variants?.[name as CoreMotionName] ?? []).filter(available)
+  if (!options.length) return name
+  return options[Math.min(options.length - 1, Math.floor(random() * options.length))]
+}
 
 const gestureMotions: Record<string, MotionName | null> = {
   talk: null, explain: 'Explain', emphasize: 'Emphasize', ask: 'Ask', nod: 'Nod', happy: 'Happy', shy: 'Shy',

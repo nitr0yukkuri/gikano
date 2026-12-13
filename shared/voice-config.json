@@ -3,13 +3,139 @@
     "cloudModelUuid": "7fc08a41-b64d-456d-8b22-8e1284674775",
     "speakingRate": 1.0,
     "styles": {
-      "normal": { "engineStyleId": 1599412416, "cloudStyleName": null },
-      "happy": { "engineStyleId": 1599412416, "cloudStyleName": null },
-      "shy": { "engineStyleId": 1599412416, "cloudStyleName": null },
-      "sulky": { "engineStyleId": 1599412416, "cloudStyleName": null },
-      "sad": { "engineStyleId": 1599412416, "cloudStyleName": null },
-      "surprised": { "engineStyleId": 1599412416, "cloudStyleName": null },
-      "calm": { "engineStyleId": 1599412416, "cloudStyleName": null }
+      "normal": {
+        "engineStyleId": 1599412416,
+        "cloudStyleName": null
+      },
+      "happy": {
+        "engineStyleId": 1599412416,
+        "cloudStyleName": null
+      },
+      "shy": {
+        "engineStyleId": 1599412416,
+        "cloudStyleName": null
+      },
+      "sulky": {
+        "engineStyleId": 1599412416,
+        "cloudStyleName": null
+      },
+      "sad": {
+        "engineStyleId": 1599412416,
+        "cloudStyleName": null
+      },
+      "surprised": {
+        "engineStyleId": 1599412416,
+        "cloudStyleName": null
+      },
+      "calm": {
+        "engineStyleId": 1599412416,
+        "cloudStyleName": null
+      }
+    }
+  },
+  "javascript": {
+    "cloudModelUuid": "fb04b883-13cb-40ef-b0ea-fad060a408e8",
+    "credit": "大日椛_T2モデル（AivisHub / Yumehaki Project V・VSMB Project）",
+    "speakingRate": 1.08,
+    "styles": {
+      "normal": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      },
+      "happy": {
+        "engineStyleId": null,
+        "cloudStyleName": "Positive"
+      },
+      "shy": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      },
+      "sulky": {
+        "engineStyleId": null,
+        "cloudStyleName": "Negative"
+      },
+      "sad": {
+        "engineStyleId": null,
+        "cloudStyleName": "Negative"
+      },
+      "surprised": {
+        "engineStyleId": null,
+        "cloudStyleName": "Positive"
+      },
+      "calm": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      }
+    }
+  },
+  "c": {
+    "cloudModelUuid": "33090ea6-7696-491b-afb9-86fdbc4c2e51",
+    "credit": "鰻川叶恵_T3モデル（AivisHub / Yumehaki Project V・VSMB Project・TαkoeProject）",
+    "speakingRate": 0.95,
+    "styles": {
+      "normal": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      },
+      "happy": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      },
+      "shy": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      },
+      "sulky": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      },
+      "sad": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      },
+      "surprised": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      },
+      "calm": {
+        "engineStyleId": null,
+        "cloudStyleName": "ノーマル"
+      }
+    }
+  },
+  "assembly": {
+    "cloudModelUuid": "446d2053-14ca-4b68-897c-380faf555b59",
+    "credit": "リダ https://youtube.com/channel/UC2tX473Zo09ZCnhAUNdAvjA/join （AivisHub「リダ / Lida（感情表現モデル）」）",
+    "speakingRate": 0.95,
+    "styles": {
+      "normal": {
+        "engineStyleId": null,
+        "cloudStyleName": "クール"
+      },
+      "calm": {
+        "engineStyleId": null,
+        "cloudStyleName": "落ち着き"
+      },
+      "happy": {
+        "engineStyleId": null,
+        "cloudStyleName": "キュート"
+      },
+      "shy": {
+        "engineStyleId": null,
+        "cloudStyleName": "キュート2"
+      },
+      "sulky": {
+        "engineStyleId": null,
+        "cloudStyleName": "落ち着き２"
+      },
+      "sad": {
+        "engineStyleId": null,
+        "cloudStyleName": "悲しみ"
+      },
+      "surprised": {
+        "engineStyleId": null,
+        "cloudStyleName": "元気"
+      }
     }
   }
 }

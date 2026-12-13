@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm'
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, type VRMAnimation } from '@pixiv/three-vrm-animation'
 import type { AvatarConfig } from '../characters'
-import { motionNames, type MotionName } from './gestures'
+import { chooseVariant, motionNames, type MotionName } from './gestures'
 
 export type AvatarStageOptions = {
   config: AvatarConfig
@@ -16,6 +16,8 @@ export type AvatarStageOptions = {
 }
 
 const FADE = 0.3
+/** Bones the talking and petting layers turn on top of the motion. */
+const LAYERED_BONES = ['head', 'neck', 'upperChest'] as const
 const deg = THREE.MathUtils.degToRad
 const sine = (time: number, period: number, phase = 0) => Math.sin((Math.PI * 2 * time) / period + phase)
 
@@ -111,7 +113,7 @@ export class AvatarStage {
     this.observeSize()
     this.renderer.setAnimationLoop(() => this.update())
     // The rest of the motions arrive in the background; until then the character idles.
-    void Promise.allSettled(motionNames.filter((name) => name !== 'Idle').map(loadMotion))
+    void Promise.allSettled([...motionNames.filter((name) => name !== 'Idle'), ...(this.options.config.extraMotions ?? [])].map(loadMotion))
   }
 
   setReduceMotion(value: boolean) { this.options.reduceMotion = value }
@@ -121,7 +123,7 @@ export class AvatarStage {
   /** Play gestures in order, then return to the base loop. */
   play(names: MotionName[], afterTalk: MotionName | null = null) {
     this.afterTalk = afterTalk
-    const available = this.options.reduceMotion ? [] : names.filter((name) => this.actions.has(name))
+    const available = this.options.reduceMotion ? [] : names.map((name) => this.styled(name)).filter((name) => this.actions.has(name))
     this.queue = available.slice(1)
     if (available[0]) this.playOnce(available[0])
     else if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
@@ -145,7 +147,7 @@ export class AvatarStage {
     this.petCount = now - this.lastPetAt < 1500 ? this.petCount + (onHead ? 1 : 0.5) : (onHead ? 1 : 0.5)
     this.lastPetAt = now
     if (this.petCount >= 6 && now - this.lastReactionAt > 5000 && !this.oneShot && !this.options.isTalking() && !this.options.reduceMotion) {
-      const reaction: MotionName = (['Shy', 'Happy'] as const)[this.reactionIndex % 2]
+      const reaction = this.styled((['Shy', 'Happy'] as const)[this.reactionIndex % 2])
       this.reactionIndex += 1
       this.lastReactionAt = now
       this.petCount = 0
@@ -177,6 +179,11 @@ export class AvatarStage {
     if (this.vrm) VRMUtils.deepDispose(this.vrm.scene)
     this.environment?.dispose()
     this.renderer.dispose()
+  }
+
+  /** This character's own version of a motion, if she has one. */
+  private styled(name: MotionName): MotionName {
+    return chooseVariant(name, this.options.config.variants, (candidate) => this.actions.has(candidate))
   }
 
   private baseMotion(): MotionName {
@@ -228,7 +235,7 @@ export class AvatarStage {
       this.wasTalking = talking
       if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
       if (!talking && this.afterTalk) {
-        const reaction = this.afterTalk
+        const reaction = this.styled(this.afterTalk)
         this.afterTalk = null
         if (!this.options.reduceMotion && this.actions.has(reaction)) {
           if (this.oneShot) this.queue.push(reaction)
@@ -236,6 +243,10 @@ export class AvatarStage {
         }
       }
     }
+    // The talking and petting layers below add a little rotation on top of the motion every frame.
+    // A clip that does not move one of these bones would leave last frame's result in place, and
+    // the small turns would pile up until the neck spins around, so start each frame from rest.
+    for (const bone of LAYERED_BONES) this.vrm.humanoid.getNormalizedBoneNode(bone)?.quaternion.identity()
     this.mixer.update(delta)
 
     // Talking layer: small head and chest movement following the voice (from rc_say.py).
@@ -265,7 +276,7 @@ export class AvatarStage {
     this.renderer.render(this.scene, this.camera)
   }
 
-  private addRotation(bone: 'head' | 'neck' | 'upperChest', x: number, y: number, z: number) {
+  private addRotation(bone: (typeof LAYERED_BONES)[number], x: number, y: number, z: number) {
     const node = this.vrm?.humanoid.getNormalizedBoneNode(bone)
     if (!node || (x === 0 && y === 0 && z === 0)) return
     node.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(deg(x), deg(y), deg(z))))

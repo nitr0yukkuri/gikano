@@ -1,4 +1,4 @@
-import { chatLimits, voiceConfig } from './chat-config.mjs'
+import { chatLimits, readVoiceConfig } from './chat-config.mjs'
 import { isJsonRequest, isSameOrigin } from './request-guard.mjs'
 
 const CLOUD_ENDPOINT = 'https://api.aivis-project.com/v1/tts/synthesize'
@@ -16,7 +16,7 @@ function cloudError(status) {
 
 /**
  * POST /api/tts { characterId, text, emotion } -> audio bytes.
- * Uses Aivis Cloud API when AIVIS_API_KEY is set (model: AIVIS_MODEL_UUID or voice-config.json);
+ * Uses Aivis Cloud API when AIVIS_API_KEY is set (model: voice-config.json, else AIVIS_MODEL_UUID);
  * otherwise, in local development only, the AivisSpeech Engine on this computer.
  */
 export function ttsMiddleware({ cloudApiKey, cloudModelUuid, engineUrl = 'http://127.0.0.1:10101', deployment = 'local', request = fetch } = {}) {
@@ -45,13 +45,14 @@ export function ttsMiddleware({ cloudApiKey, cloudModelUuid, engineUrl = 'http:/
     } catch { return fail(400, '読み上げる内容を確認してください。') }
 
     const characterId = payload?.characterId
-    const voice = typeof characterId === 'string' && Object.hasOwn(voiceConfig, characterId) ? voiceConfig[characterId] : null
+    const voices = readVoiceConfig()
+    const voice = typeof characterId === 'string' && Object.hasOwn(voices, characterId) ? voices[characterId] : null
     if (!voice) return fail(404, 'このキャラクターの声はまだありません。')
     const text = typeof payload.text === 'string' ? payload.text.trim() : ''
     if (!text) return fail(400, '読み上げる内容を確認してください。')
     if (text.length > Math.min(MAX_TEXT_CHARS, chatLimits.maxAssistantMessageChars)) return fail(413, '読み上げる文章が長すぎます。')
-    // AIVIS_MODEL_UUID overrides the model in voice-config.json (AivisHub "zonoko" for Rust).
-    const modelUuid = cloudModelUuid || voice.cloudModelUuid
+    // Each character's model in voice-config.json comes first; AIVIS_MODEL_UUID only fills in a missing one.
+    const modelUuid = voice.cloudModelUuid || cloudModelUuid
     const useCloud = Boolean(cloudApiKey && modelUuid)
     const style = (typeof payload.emotion === 'string' && Object.hasOwn(voice.styles, payload.emotion) ? voice.styles[payload.emotion] : null) ?? voice.styles.normal
     const rate = typeof voice.speakingRate === 'number' ? voice.speakingRate : 1
@@ -77,6 +78,7 @@ export function ttsMiddleware({ cloudApiKey, cloudModelUuid, engineUrl = 'http:/
         audio = Buffer.from(await response.arrayBuffer())
         type = 'audio/mpeg'
       } else if (deployment === 'local') {
+        if (!Number.isInteger(style.engineStyleId)) return fail(503, 'このキャラクターの声は Aivis Cloud API で読み上げます。.env に AIVIS_API_KEY を設定してください。')
         const speaker = String(style.engineStyleId)
         const query = await request(`${engineUrl}/audio_query?${new URLSearchParams({ text, speaker })}`, { method: 'POST', signal: AbortSignal.timeout(30_000) })
         if (!query.ok) return fail(502, 'AivisSpeech で読み上げの準備ができませんでした。話者の設定を確認してください。')
