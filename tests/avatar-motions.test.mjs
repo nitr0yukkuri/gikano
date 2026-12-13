@@ -28,7 +28,12 @@ test('every 3D character has her model, the shared motions and her own motions',
     for (const name of [...motionNames, ...(avatar.extraMotions ?? [])]) {
       const path = `${avatar.motionsBase}${name}.vrma`
       assert.ok(existsSync(publicFile(path)), `${id}: ${path}`)
-      assert.ok(gltfJson(path).extensions.VRMC_vrm_animation, `${id}: ${name} is a VRM animation`)
+      const clip = gltfJson(path)
+      assert.ok(clip.extensions.VRMC_vrm_animation, `${id}: ${name} is a VRM animation`)
+      // Every clip must turn every humanoid bone, or a layer added on top (talking, petting) piles up.
+      const bones = Object.entries(clip.extensions.VRMC_vrm_animation.humanoid.humanBones)
+      const rotated = new Set(clip.animations[0].channels.filter((channel) => channel.target.path === 'rotation').map((channel) => channel.target.node))
+      for (const [bone, { node }] of bones) assert.ok(rotated.has(node), `${id}: ${name} does not animate ${bone}`)
     }
     for (const [base, options] of Object.entries(avatar.variants ?? {})) {
       assert.ok(motionNames.includes(base), `${id}: ${base}`)
