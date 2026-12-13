@@ -19,7 +19,7 @@ function gltfJson(path) {
 
 test('every 3D character has her model, the shared motions and her own motions', () => {
   const withAvatar = characters.filter((character) => character.avatar)
-  assert.ok(withAvatar.some((character) => character.id === 'javascript'))
+  for (const id of ['rust', 'javascript', 'c', 'assembly']) assert.ok(withAvatar.some((character) => character.id === id), `${id} is shown in 3D`)
   for (const { id, avatar } of withAvatar) {
     assert.ok(existsSync(publicFile(avatar.model)), `${id}: ${avatar.model}`)
     const vrm = gltfJson(avatar.model)
@@ -44,7 +44,8 @@ test('every 3D character has her model, the shared motions and her own motions',
 
 test('JavaScript has her own motions and plays them for her reactions', () => {
   const avatar = characters.find((character) => character.id === 'javascript').avatar
-  assert.deepEqual([...avatar.extraMotions].sort(), [...extraMotionNames].sort())
+  assert.deepEqual([...avatar.extraMotions].sort(), ['Hop', 'Peace', 'Point', 'Spin'])
+  for (const name of avatar.extraMotions) assert.ok(extraMotionNames.includes(name))
   const all = () => true
   assert.equal(chooseVariant('Happy', avatar.variants, all, () => 0), 'Peace')
   assert.equal(chooseVariant('Happy', avatar.variants, all, () => 0.5), 'Spin')
@@ -56,4 +57,26 @@ test('JavaScript has her own motions and plays them for her reactions', () => {
   assert.equal(chooseVariant('Surprised', avatar.variants, () => false, () => 0), 'Surprised')
   // Rust keeps her own set.
   assert.equal(chooseVariant('Happy', characters.find((character) => character.id === 'rust').avatar.variants, all, () => 0), 'Happy')
+})
+
+test('C has her own quiet motions and uses them for thinking, making a point, sulking and being praised', () => {
+  const avatar = characters.find((character) => character.id === 'c').avatar
+  assert.deepEqual([...avatar.extraMotions].sort(), ['ArmsCrossed', 'HandOnHip', 'LookAway', 'Sigh'])
+  const all = () => true
+  assert.equal(chooseVariant('Think', avatar.variants, all, () => 0), 'ArmsCrossed')
+  assert.equal(chooseVariant('Emphasize', avatar.variants, all, () => 0), 'HandOnHip')
+  assert.equal(chooseVariant('Pout', avatar.variants, all, () => 0), 'Sigh')
+  assert.equal(chooseVariant('Shy', avatar.variants, all, () => 0), 'LookAway')
+  // She never borrows JavaScript's motions.
+  for (const options of Object.values(avatar.variants)) for (const name of options) assert.ok(!['Peace', 'Hop', 'Spin', 'Point'].includes(name))
+})
+
+test('Assembly has her own curious motions', () => {
+  const avatar = characters.find((character) => character.id === 'assembly').avatar
+  assert.deepEqual([...avatar.extraMotions].sort(), ['FreezeReboot', 'HandOnChest', 'Observe', 'PeekIn'])
+  const all = () => true
+  assert.equal(chooseVariant('Surprised', avatar.variants, all, () => 0), 'FreezeReboot')
+  assert.equal(chooseVariant('Ask', avatar.variants, all, () => 0), 'PeekIn')
+  assert.equal(chooseVariant('Happy', avatar.variants, all, () => 0), 'HandOnChest')
+  assert.equal(chooseVariant('Think', avatar.variants, all, () => 0), 'Observe')
 })

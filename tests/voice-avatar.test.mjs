@@ -52,7 +52,7 @@ test('with an Aivis Cloud API key the line goes to the cloud and the key stays o
 
 test('the voice route rejects other sites, unknown characters, empty lines and missing settings', async () => {
   assert.equal((await callTts({ origin: 'http://evil.example' })).status, 403)
-  assert.equal((await callTts({ payload: { characterId: 'c', text: 'こんにちは' } })).status, 404)
+  assert.equal((await callTts({ payload: { characterId: 'cobol', text: 'こんにちは' } })).status, 404)
   assert.equal((await callTts({ payload: { characterId: 'rust', text: '   ' } })).status, 400)
   assert.equal((await callTts({ payload: { characterId: 'rust', text: 'あ'.repeat(1001) } })).status, 413)
   const deployed = await callTts({ options: { deployment: 'vercel' }, origin: 'https://gikano.example', host: 'gikano.example' })
@@ -148,4 +148,28 @@ test('backticks in messages become code and are not read aloud', async () => {
     assert.equal(block.slice(tokens[1].start, tokens[1].start + tokens[1].content.length), tokens[1].content)
     assert.deepEqual(tokenizeMessage('閉じない `バッククォート').map((token) => token.kind), ['text'])
   } finally { await vite.close() }
+})
+
+test('C speaks with 鰻川叶恵_T3 through the cloud, in its only style', async () => {
+  assert.equal(voiceConfig.c.cloudModelUuid, '33090ea6-7696-491b-afb9-86fdbc4c2e51')
+  for (const emotion of ['normal', 'happy', 'sulky']) {
+    const result = await callTts({ payload: { characterId: 'c', text: '……来たのね。', emotion }, options: { cloudApiKey: 'k' } })
+    assert.equal(result.status, 200)
+    const body = JSON.parse(result.calls[0].init.body)
+    assert.equal(body.model_uuid, voiceConfig.c.cloudModelUuid)
+    assert.equal(body.style_name, 'ノーマル')
+    assert.equal(body.speaking_rate, 0.95)
+  }
+})
+
+test('Assembly speaks with Lida and changes the style with her mood', async () => {
+  assert.equal(voiceConfig.assembly.cloudModelUuid, '446d2053-14ca-4b68-897c-380faf555b59')
+  assert.match(voiceConfig.assembly.credit, /リダ/)
+  for (const [emotion, style] of [['normal', 'クール'], ['happy', 'キュート'], ['sad', '悲しみ'], ['surprised', '元気']]) {
+    const result = await callTts({ payload: { characterId: 'assembly', text: '……あなたの心は、どこ？', emotion }, options: { cloudApiKey: 'k' } })
+    assert.equal(result.status, 200)
+    const body = JSON.parse(result.calls[0].init.body)
+    assert.equal(body.model_uuid, voiceConfig.assembly.cloudModelUuid)
+    assert.equal(body.style_name, style)
+  }
 })

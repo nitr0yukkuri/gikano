@@ -147,6 +147,36 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
     ],
     image: '/characters/c.png', accent: '#455a78',
     stage: { image: '/characters/c-cutout.png', background: '/scene/c.webp' },
+    avatar: {
+      model: '/models/c/c.vrm',
+      motionsBase: '/models/c/motions/',
+      // Quiet and strict, but caring: arms crossed while thinking it over, a hand on the hip to make a point,
+      // a small sigh instead of sulking, and looking away when praised.
+      extraMotions: ['ArmsCrossed', 'Sigh', 'HandOnHip', 'LookAway'],
+      variants: {
+        Think: ['ArmsCrossed', 'Think'],
+        Emphasize: ['HandOnHip', 'ArmsCrossed', 'Emphasize'],
+        Explain: ['HandOnHip', 'Explain'],
+        Pout: ['Sigh', 'Pout'],
+        Sad: ['Sigh', 'Sad'],
+        Shy: ['LookAway', 'Shy'],
+        Happy: ['LookAway', 'Happy'],
+      },
+      // Mouth line found in Blender: x 0.000, depth -0.0846, height 1.3484 (bounds ±0.4669 × ±0.1587 × 1.55).
+      mouth: {
+        material: 'Material_c_body',
+        boundsMin: [-0.466877281665802, -0.15874691307544708, 0],
+        boundsSize: [0.933754563331604, 0.31749382615089417, 1.5500000715255737],
+        center: [0.5, 0.2335, 0.8699],
+        radiusX: 0.0080,
+        maxOpen: 0.0062,
+        depthWindow: 0.05,
+        upper: 0.30,
+      },
+      fabric: { materials: ['Material_c_body'], minRoughness: 0.6, reflection: 0.55 },
+      // Voice: AivisHub "鰻川叶恵_T3モデル" through Aivis Cloud API (shared/voice-config.json).
+      voice: true,
+    },
   },
   assembly: {
     id: 'assembly',
@@ -163,6 +193,35 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
     ],
     image: '/characters/assembly.png', accent: '#839d3c',
     stage: { image: '/characters/assembly-cutout.png', background: '/scene/assembly.webp' },
+    avatar: {
+      model: '/models/assembly/assembly.vrm',
+      motionsBase: '/models/assembly/motions/',
+      // Quiet and curious, still learning what feelings are: a hand on her chest to check a new feeling,
+      // peeking into the person's face, freezing and rebooting when surprised, and watching closely.
+      extraMotions: ['HandOnChest', 'PeekIn', 'FreezeReboot', 'Observe'],
+      variants: {
+        Happy: ['HandOnChest', 'Happy'],
+        Shy: ['HandOnChest', 'Shy'],
+        Ask: ['PeekIn', 'Ask'],
+        Surprised: ['FreezeReboot', 'Surprised'],
+        Think: ['Observe', 'Think'],
+        Explain: ['Observe', 'Explain'],
+      },
+      // Mouth line found in Blender: x -0.001, depth -0.1185, height 1.3432 (bounds ±0.4941 × ±0.1902 × 1.55).
+      mouth: {
+        material: 'Material_assembly_body',
+        boundsMin: [-0.49410703778266907, -0.1901562511920929, 0],
+        boundsSize: [0.9882140755653381, 0.3803125023841858, 1.5500000715255737],
+        center: [0.499, 0.1884, 0.8666],
+        radiusX: 0.0080,
+        maxOpen: 0.0062,
+        depthWindow: 0.05,
+        upper: 0.30,
+      },
+      fabric: { materials: ['Material_assembly_body'], minRoughness: 0.55, reflection: 0.6 },
+      // Voice: AivisHub "リダ / Lida（感情表現モデル）" through Aivis Cloud API (shared/voice-config.json).
+      voice: true,
+    },
   },
 }
 

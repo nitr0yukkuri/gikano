@@ -6,7 +6,7 @@ export const motionNames = [
   'Happy', 'Wave', 'Bow', 'Shy', 'Pout', 'Sad', 'Surprised', 'Comfort',
 ] as const
 /** Motions only some characters have (listed in their avatar config as extraMotions). */
-export const extraMotionNames = ['Peace', 'Hop', 'Spin', 'Point'] as const
+export const extraMotionNames = ['Peace', 'Hop', 'Spin', 'Point', 'ArmsCrossed', 'Sigh', 'HandOnHip', 'LookAway', 'HandOnChest', 'PeekIn', 'FreezeReboot', 'Observe'] as const
 export type CoreMotionName = (typeof motionNames)[number]
 export type ExtraMotionName = (typeof extraMotionNames)[number]
 export type MotionName = CoreMotionName | ExtraMotionName

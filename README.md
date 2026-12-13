@@ -45,7 +45,7 @@ DEEPSEEK_API_KEY=ここにAPIキーを入力
 
 これらは対策の一部であり、プロンプトインジェクションやプロンプトの露出を完全に防ぐものではありません。検出できない言い換えや暗号化されたキーは防げないため、システムプロンプトや会話に秘密情報を入れないでください。好感度はブラウザに保存され、利用者が変更できる値なので、認証・課金・ランキングなどの信頼できる権限判定に使用しないでください。公開運用にはサーバー側の認証・状態管理・利用制限が別途必要です。
 
-## 3D キャラクターと声（Rust・JavaScript）
+## 3D キャラクターと声（全員）
 
 Rust は会話画面で 3D モデル（VRM）として表示され、会話に合わせて動き、台詞を声で読み上げます。台詞・選択肢・好感度の仕組みは変わりません。3D を表示できない環境や読み込みに失敗した場合は、これまでの画像を表示します。
 
@@ -54,14 +54,16 @@ Rust は会話画面で 3D モデル（VRM）として表示され、会話に�
 - 口の動きは、Blender の `rc_mouth.py` と同じ計算で顔のテクスチャに口を描いています（瞬きはありません）。位置は `src/characters.ts` の `avatar.mouth` で調整できます。
 - 「動きを減らす」がオンのときは、身ぶりを止めて待機の動きを小さくします。
 - JavaScript も 3D で表示します（`public/models/javascript/`）。共通の動きに加えて、自分だけの動き（ピース・ぴょんと跳ねる・くるっと回る・指さし）を `avatar.extraMotions` に持ち、`avatar.variants` で「嬉しい」「驚き」などのときに代わりに使います。声は「大日椛_T2モデル」です。
+- C も 3D で表示します（`public/models/c/`）。自分だけの動きは 腕組み・やれやれ（ため息）・腰に手・照れてそっぽを向く で、考えるとき・強調するとき・拗ねたとき・褒められたときに使います。声は「鰻川叶恵_T3モデル」です。
+- Assembly も 3D で表示します（`public/models/assembly/`）。自分だけの動きは 胸に手を当てる・のぞき込む・フリーズして再起動・じっと観察 です。声は「リダ / Lida（感情表現モデル）」で、気分ごとにスタイル（クール・落ち着き・キュート・悲しみ・元気 など）を変えます。**利用時は「リダ」と https://youtube.com/channel/UC2tX473Zo09ZCnhAUNdAvjA/join の表記が必要です。**
 
 ### 声の設定
 
 設定画面の「キャラクターの声」で、読み上げのオン/オフを切り替えられます。音はブラウザの仕組み上、画面をクリックするかキーを押した後から鳴ります。
 
 - **ローカル開発:** パソコンで AivisSpeech を起動しておけば、`npm run dev` のまま読み上げます（`http://127.0.0.1:10101`。変更は `.env` の `AIVIS_ENGINE_URL`）。
-- **公開版（Vercel）:** AivisSpeech には届かないため、Aivis Cloud API を使います。Vercel の環境変数に `AIVIS_API_KEY` を Secret として登録してください。ローカルでも `.env` に `AIVIS_API_KEY` を書くと Cloud API を使います。声のモデルは `shared/voice-config.json` の `cloudModelUuid` です（Rust は AivisHub の「zonoko」、CC0。JavaScript は AivisHub の「大日椛_T2モデル」、Yumehaki Project V・VSMB Project 制作のカスタムライセンス）。`AIVIS_MODEL_UUID` は、モデルが書かれていないキャラクターにだけ使います。従量課金のため、利用量に応じて料金がかかります。
-- 感情ごとの声のスタイルは `shared/voice-config.json` で決めます。`engineStyleId` はローカルの AivisSpeech のスタイル ID（ZONOKO: ノーマル 1599412416、A 1599412417、B 1599412418、C 1599412419、D 1599412420）、`cloudStyleName` は Cloud API のスタイル名です（`null` ならモデルの標準スタイル）。JavaScript（大日椛）のスタイルは「ノーマル」「Positive」「Negative」で、ローカルの AivisSpeech 用の ID はまだ設定していないため、Cloud API でだけ読み上げます。
+- **公開版（Vercel）:** AivisSpeech には届かないため、Aivis Cloud API を使います。Vercel の環境変数に `AIVIS_API_KEY` を Secret として登録してください。ローカルでも `.env` に `AIVIS_API_KEY` を書くと Cloud API を使います。声のモデルは `shared/voice-config.json` の `cloudModelUuid` です（Rust は AivisHub の「zonoko」、CC0。JavaScript は AivisHub の「大日椛_T2モデル」、C は「鰻川叶恵_T3モデル」。どちらも Yumehaki Project V・VSMB Project・TαkoeProject 制作のカスタムライセンスで、クレジット表記が必要です）。`AIVIS_MODEL_UUID` は、モデルが書かれていないキャラクターにだけ使います。従量課金のため、利用量に応じて料金がかかります。
+- 感情ごとの声のスタイルは `shared/voice-config.json` で決めます。`engineStyleId` はローカルの AivisSpeech のスタイル ID（ZONOKO: ノーマル 1599412416、A 1599412417、B 1599412418、C 1599412419、D 1599412420）、`cloudStyleName` は Cloud API のスタイル名です（`null` ならモデルの標準スタイル）。JavaScript（大日椛）のスタイルは「ノーマル」「Positive」「Negative」、C（鰻川叶恵）は「ノーマル」のみで、どちらもローカルの AivisSpeech 用の ID はまだ設定していないため、Cloud API でだけ読み上げます。
 - `/api/tts` も `/api/chat` と同じく、同じサイトからの呼び出しに限っているだけで認証はありません。公開する場合は Deployment Protection などで保護してください。
 
 ## Rust の会話を確認する
