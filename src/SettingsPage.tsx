@@ -1,11 +1,24 @@
-import { ArrowLeft, Sparkles, Volume2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Home, Sparkles, UserRound, Volume2 } from 'lucide-react'
+import { MAX_PLAYER_NAME } from './storage'
 import type { Preferences } from './types'
 
-export function SettingsPage({ preferences, onChange, onChat }: { preferences: Preferences; onChange: (p: Preferences) => void; onChat: () => void }) {
+export function SettingsPage({ preferences, onChange, onChat, playerName = '', onPlayerNameChange, onTitle }: { preferences: Preferences; onChange: (p: Preferences) => void; onChat: () => void; playerName?: string; onPlayerNameChange?: (name: string) => void; onTitle?: () => void }) {
+  // Saved when the field loses focus, so spaces typed in the middle are kept.
+  const [nameDraft, setNameDraft] = useState(playerName)
+  useEffect(() => setNameDraft(playerName), [playerName])
   return <section className="page-content settings-page">
     <button className="back-link" onClick={onChat}><ArrowLeft size={16} /> 会話に戻る</button>
     <header className="page-header"><span className="eyebrow eyebrow--line">PREFERENCES</span><h1>設定</h1></header>
     <div className="settings-list">
+      <section className="settings-group"><h2>あなた</h2>
+        <div className="setting-row"><div className="setting-label"><UserRound /><div><strong>呼ばれ方</strong><p>空欄なら「あなた」と呼ばれます</p></div></div>
+          <input className="setting-input" aria-label="呼ばれ方" value={nameDraft} maxLength={MAX_PLAYER_NAME} placeholder="あなた" onChange={(event) => setNameDraft(event.target.value)} onBlur={() => onPlayerNameChange?.(nameDraft)} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+        </div>
+        {onTitle && <div className="setting-row"><div className="setting-label"><Home /><div><strong>タイトル画面</strong><p>はじめの画面に戻ります</p></div></div>
+          <button type="button" className="setting-button" onClick={onTitle}>タイトルへ</button>
+        </div>}
+      </section>
       <section className="settings-group"><h2>サウンド</h2>
         <div className="setting-row"><div className="setting-label"><Volume2 /><div><strong>キャラクターの声</strong><p>Rust の台詞を読み上げます。BGM は準備中です</p></div></div>
           <button type="button" className={`switch ${preferences.voice ? 'is-on' : ''}`} role="switch" aria-checked={preferences.voice} aria-label="キャラクターの声" onClick={() => onChange({ ...preferences, voice: !preferences.voice })}><span /></button>

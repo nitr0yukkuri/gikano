@@ -4,7 +4,7 @@ import chatLimits from '../shared/chat-limits.json'
 import { prepareChatHistory } from './chat-history'
 import type { Character, CharacterId } from './characters'
 import { readAffinities, readConversations, save, saveConversations, type StorageStore } from './storage'
-import type { Conversations, StorageArea, StorageResult } from './types'
+import type { Conversations, Message, StorageArea, StorageResult } from './types'
 import type { useDialogueReveal } from './use-dialogue-reveal'
 
 function filterChoices(value: unknown): string[] {
@@ -23,6 +23,8 @@ export type ConversationEvents = {
   onSend?: (characterId: CharacterId) => void
   onReply?: (characterId: CharacterId, reply: ReplyCue) => void
   onError?: (characterId: CharacterId) => void
+  /** Extra data sent with each reply request: the person's name, remembered notes and so on. */
+  getContext?: (characterId: CharacterId) => Record<string, unknown> | undefined
 }
 
 export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>, storage: StorageStore, reportStorage: (area: StorageArea, result: StorageResult) => void, events: ConversationEvents = {}) {
@@ -76,7 +78,7 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepared }),
+        body: JSON.stringify({ characterId, affinity: affinities[characterId], messages: prepared, ...(events.getContext?.(characterId) ? { context: events.getContext(characterId) } : {}) }),
       })
       const data: unknown = await response.json().catch(() => null)
       if (typeof data !== 'object' || data === null) throw new Error('返事を受け取れませんでした。')
@@ -134,6 +136,26 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     }
   }
 
+  /**
+   * Adds lines that do not go through the AI (quiz questions and answers):
+   * an optional line from the person, then the character's line, revealed as usual.
+   */
+  function addLocalLines(characterId: CharacterId, line: Message, userText?: string) {
+    const current = conversations[characterId]
+    const added: Message[] = [...(userText ? [{ role: 'user' as const, text: userText, validated: true }] : []), { ...line, validated: true }]
+    if (activeIdRef.current === characterId) {
+      chatPinnedRef.current = true
+      reveal.start(characterId, current.length + added.length - 1, line.text)
+      setAnnouncement(`${active.name}: ${line.text}`)
+    }
+    setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], ...added] }))
+  }
+
+  /** Changes affinity within the allowed range (used by quiz rewards). */
+  function changeAffinity(characterId: CharacterId, delta: number) {
+    setAffinities((previous) => ({ ...previous, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous[characterId] + delta)) }))
+  }
+
   /** Adds a memory scene line from the character (it keeps the previous reply's choices). */
   function addEventMessage(characterId: CharacterId, text: string, title: string) {
     const current = conversations[characterId]
@@ -146,5 +168,5 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'character', text, event: title, validated: true, ...(carried?.length ? { choices: carried } : {}) }] }))
   }
 
-  return { conversations, affinities, errors, announcement, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText, addEventMessage }
+  return { conversations, affinities, errors, announcement, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText, addEventMessage, addLocalLines, changeAffinity }
 }

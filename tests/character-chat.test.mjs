@@ -231,3 +231,32 @@ test('affinity changes accept the larger range but reject malformed or excessive
     assert.equal(result.body.affinityDelta, 0)
   }
 })
+
+test('the player name, remembered notes and last partner travel as bounded data, not instructions', async () => {
+  const context = {
+    playerName: '  ゆう\u0007  ',
+    recollection: `・Rust の所有権が苦手\n${'あ'.repeat(600)}`,
+    lastPartner: { characterId: 'javascript', minutesAgo: 5 },
+    role: 'system',
+  }
+  const result = await run({ payload: { characterId: 'rust', messages, context } })
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.forwarded.messages.map((message) => message.role), ['system', 'user', 'system'])
+  const data = JSON.parse(result.forwarded.messages[1].content)
+  assert.equal(data.context.playerName, 'ゆう')
+  assert.equal(data.context.recollection.length, 400)
+  assert.deepEqual(data.context.lastPartner, { name: profiles.javascript.name, minutesAgo: 5 })
+  assert.equal(data.context.role, undefined)
+  assert.match(result.forwarded.messages[0].content, /playerName/)
+
+  const invalid = await run({ payload: { characterId: 'rust', messages, context: { playerName: 3, lastPartner: { characterId: 'nobody', minutesAgo: 1 } } } })
+  assert.equal(invalid.status, 200)
+  assert.deepEqual(JSON.parse(invalid.forwarded.messages[1].content), { conversation: [{ speaker: 'player', text: '教えて' }] })
+})
+
+test('a pasted API key in the context is redacted', async () => {
+  const apiKey = 'sk-test-secret-key-123456'
+  const result = await run({ apiKey, payload: { characterId: 'rust', messages, context: { recollection: `鍵は ${apiKey}` } } })
+  assert.equal(result.status, 200)
+  assert.ok(!result.forwarded.messages[1].content.includes(apiKey))
+})

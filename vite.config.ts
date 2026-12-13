@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { characterChatMiddleware } from './server/rust-chat.mjs'
 import { ttsMiddleware } from './server/tts.mjs'
+import { recollectionMiddleware } from './server/recollection.mjs'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -16,10 +17,12 @@ export default defineConfig(({ mode }) => {
       name: 'character-chat',
       configureServer(server) {
         server.middlewares.use(characterChatMiddleware(apiKey))
+        server.middlewares.use(recollectionMiddleware(apiKey))
         server.middlewares.use(tts())
       },
       configurePreviewServer(server) {
         server.middlewares.use(characterChatMiddleware(apiKey))
+        server.middlewares.use(recollectionMiddleware(apiKey))
         server.middlewares.use(tts())
       },
     }],

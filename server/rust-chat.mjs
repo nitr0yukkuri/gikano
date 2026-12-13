@@ -1,6 +1,7 @@
 import { affinityPolicy, avatarCues, chatLimits, readProfiles } from './chat-config.mjs'
 import { requestCharacterReply } from './deepseek-client.mjs'
 import { shouldSuppressAffinity } from './affinity-guard.mjs'
+import { readPlayerContext } from './player-context.mjs'
 export { affinityStage, buildSystemPrompt } from './character-prompt.mjs'
 
 export function isValidProfile(profile) {
@@ -82,7 +83,9 @@ export function characterChatMiddleware(apiKey, request = fetch, { deployment = 
         speaker: message.role === 'assistant' ? 'character' : 'player',
         text: protectsKey ? message.content.replaceAll(apiKey, '[APIキーを伏せました]') : message.content,
       }))
-      const providerResponse = await requestCharacterReply({ apiKey, request, profile, affinity, conversation })
+      // Name, remembered notes and the last character talked to: data, like the conversation.
+      const context = readPlayerContext(payload?.context, profiles, protectsKey ? apiKey : null)
+      const providerResponse = await requestCharacterReply({ apiKey, request, profile, affinity, conversation, context })
       if (providerResponse.error) return reply(502, { error: providerResponse.error })
       const { result } = providerResponse
       const affinityDelta = !shouldSuppressAffinity(messages.at(-1).content) && Number.isInteger(result.affinityDelta) && result.affinityDelta >= -affinityPolicy.maxDelta && result.affinityDelta <= affinityPolicy.maxDelta ? result.affinityDelta : 0
