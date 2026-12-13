@@ -1,5 +1,6 @@
 import type profiles from '../shared/character-profiles.json'
 import names from '../shared/character-names.json'
+import type { ExtraMotionName, MotionVariants } from './avatar/gestures'
 
 export type CharacterId = keyof typeof profiles
 
@@ -7,6 +8,10 @@ export type CharacterId = keyof typeof profiles
 export interface AvatarConfig {
   model: string
   motionsBase: string
+  /** Her own motions on top of the shared set, in motionsBase. */
+  extraMotions?: ExtraMotionName[]
+  /** Which motions she plays in place of the shared ones (chosen at random). */
+  variants?: MotionVariants
   /** Face material and Blender "Generated" coordinates of the mouth (see rc_mouth.py). */
   mouth?: {
     material: string
@@ -98,6 +103,22 @@ const characterDefinitions: { [K in CharacterId]: Omit<Character, 'name'> & { id
     ],
     image: '/characters/javascript.png', accent: '#b28a36',
     stage: { image: '/characters/javascript-cutout.png', background: '/scene/javascript.webp' },
+    avatar: {
+      model: '/models/javascript/javascript.vrm',
+      motionsBase: '/models/javascript/motions/',
+      // Restless and cheerful: a peace sign or a spin when happy, a hop when surprised, pointing when making a point.
+      extraMotions: ['Peace', 'Hop', 'Spin', 'Point'],
+      variants: {
+        Happy: ['Peace', 'Spin', 'Happy'],
+        Shy: ['Peace', 'Shy'],
+        Surprised: ['Hop', 'Surprised'],
+        Emphasize: ['Point', 'Emphasize'],
+        Explain: ['Point', 'Explain'],
+        Ask: ['Point', 'Ask'],
+      },
+      fabric: { materials: ['Material_js_body'], minRoughness: 0.55, reflection: 0.6 },
+      voice: false,
+    },
   },
   c: {
     id: 'c',

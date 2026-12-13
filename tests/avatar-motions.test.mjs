@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { after, test } from 'node:test'
+import { createServer } from 'vite'
+
+const vite = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+const { characters } = await vite.ssrLoadModule('/src/characters.ts')
+const { chooseVariant, motionNames, extraMotionNames } = await vite.ssrLoadModule('/src/avatar/gestures.ts')
+after(() => vite.close())
+
+const publicFile = (path) => new URL(`../public${path}`, import.meta.url)
+
+/** Reads the JSON chunk of a .vrm / .vrma (glTF binary) file. */
+function gltfJson(path) {
+  const bytes = readFileSync(publicFile(path))
+  const length = bytes.readUInt32LE(12)
+  return JSON.parse(bytes.subarray(20, 20 + length).toString('utf8'))
+}
+
+test('every 3D character has her model, the shared motions and her own motions', () => {
+  const withAvatar = characters.filter((character) => character.avatar)
+  assert.ok(withAvatar.some((character) => character.id === 'javascript'))
+  for (const { id, avatar } of withAvatar) {
+    assert.ok(existsSync(publicFile(avatar.model)), `${id}: ${avatar.model}`)
+    const vrm = gltfJson(avatar.model)
+    const human = vrm.extensions.VRMC_vrm.humanoid.humanBones
+    for (const bone of ['hips', 'spine', 'chest', 'neck', 'head', 'leftUpperArm', 'rightUpperArm', 'leftUpperLeg', 'rightUpperLeg']) assert.ok(human[bone], `${id}: ${bone}`)
+    for (const name of [...motionNames, ...(avatar.extraMotions ?? [])]) {
+      const path = `${avatar.motionsBase}${name}.vrma`
+      assert.ok(existsSync(publicFile(path)), `${id}: ${path}`)
+      assert.ok(gltfJson(path).extensions.VRMC_vrm_animation, `${id}: ${name} is a VRM animation`)
+    }
+    for (const [base, options] of Object.entries(avatar.variants ?? {})) {
+      assert.ok(motionNames.includes(base), `${id}: ${base}`)
+      for (const option of options) assert.ok(motionNames.includes(option) || avatar.extraMotions?.includes(option), `${id}: ${option}`)
+    }
+  }
+})
+
+test('JavaScript has her own motions and plays them for her reactions', () => {
+  const avatar = characters.find((character) => character.id === 'javascript').avatar
+  assert.deepEqual([...avatar.extraMotions].sort(), [...extraMotionNames].sort())
+  const all = () => true
+  assert.equal(chooseVariant('Happy', avatar.variants, all, () => 0), 'Peace')
+  assert.equal(chooseVariant('Happy', avatar.variants, all, () => 0.5), 'Spin')
+  assert.equal(chooseVariant('Surprised', avatar.variants, all, () => 0), 'Hop')
+  assert.equal(chooseVariant('Emphasize', avatar.variants, all, () => 0), 'Point')
+  // Motions without a variant, and variants that have not loaded yet, fall back to the shared one.
+  assert.equal(chooseVariant('Nod', avatar.variants, all, () => 0), 'Nod')
+  assert.equal(chooseVariant('Happy', avatar.variants, (name) => name === 'Happy', () => 0), 'Happy')
+  assert.equal(chooseVariant('Surprised', avatar.variants, () => false, () => 0), 'Surprised')
+  // Rust keeps her own set.
+  assert.equal(chooseVariant('Happy', characters.find((character) => character.id === 'rust').avatar.variants, all, () => 0), 'Happy')
+})

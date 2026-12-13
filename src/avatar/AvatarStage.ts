@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm'
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, type VRMAnimation } from '@pixiv/three-vrm-animation'
 import type { AvatarConfig } from '../characters'
-import { motionNames, type MotionName } from './gestures'
+import { chooseVariant, motionNames, type MotionName } from './gestures'
 
 export type AvatarStageOptions = {
   config: AvatarConfig
@@ -111,7 +111,7 @@ export class AvatarStage {
     this.observeSize()
     this.renderer.setAnimationLoop(() => this.update())
     // The rest of the motions arrive in the background; until then the character idles.
-    void Promise.allSettled(motionNames.filter((name) => name !== 'Idle').map(loadMotion))
+    void Promise.allSettled([...motionNames.filter((name) => name !== 'Idle'), ...(this.options.config.extraMotions ?? [])].map(loadMotion))
   }
 
   setReduceMotion(value: boolean) { this.options.reduceMotion = value }
@@ -121,7 +121,7 @@ export class AvatarStage {
   /** Play gestures in order, then return to the base loop. */
   play(names: MotionName[], afterTalk: MotionName | null = null) {
     this.afterTalk = afterTalk
-    const available = this.options.reduceMotion ? [] : names.filter((name) => this.actions.has(name))
+    const available = this.options.reduceMotion ? [] : names.map((name) => this.styled(name)).filter((name) => this.actions.has(name))
     this.queue = available.slice(1)
     if (available[0]) this.playOnce(available[0])
     else if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
@@ -145,7 +145,7 @@ export class AvatarStage {
     this.petCount = now - this.lastPetAt < 1500 ? this.petCount + (onHead ? 1 : 0.5) : (onHead ? 1 : 0.5)
     this.lastPetAt = now
     if (this.petCount >= 6 && now - this.lastReactionAt > 5000 && !this.oneShot && !this.options.isTalking() && !this.options.reduceMotion) {
-      const reaction: MotionName = (['Shy', 'Happy'] as const)[this.reactionIndex % 2]
+      const reaction = this.styled((['Shy', 'Happy'] as const)[this.reactionIndex % 2])
       this.reactionIndex += 1
       this.lastReactionAt = now
       this.petCount = 0
@@ -177,6 +177,11 @@ export class AvatarStage {
     if (this.vrm) VRMUtils.deepDispose(this.vrm.scene)
     this.environment?.dispose()
     this.renderer.dispose()
+  }
+
+  /** This character's own version of a motion, if she has one. */
+  private styled(name: MotionName): MotionName {
+    return chooseVariant(name, this.options.config.variants, (candidate) => this.actions.has(candidate))
   }
 
   private baseMotion(): MotionName {
@@ -228,7 +233,7 @@ export class AvatarStage {
       this.wasTalking = talking
       if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
       if (!talking && this.afterTalk) {
-        const reaction = this.afterTalk
+        const reaction = this.styled(this.afterTalk)
         this.afterTalk = null
         if (!this.options.reduceMotion && this.actions.has(reaction)) {
           if (this.oneShot) this.queue.push(reaction)
