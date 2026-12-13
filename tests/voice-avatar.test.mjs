@@ -173,3 +173,19 @@ test('Assembly speaks with Lida and changes the style with her mood', async () =
     assert.equal(body.style_name, style)
   }
 })
+
+test('voices added while the server is running are used without a restart', async () => {
+  const { readFile, writeFile } = await import('node:fs/promises')
+  const file = new URL('../shared/voice-config.json', import.meta.url)
+  const original = await readFile(file, 'utf8')
+  try {
+    const voices = JSON.parse(original)
+    voices.cobol = { cloudModelUuid: 'new-model', speakingRate: 1, styles: { normal: { engineStyleId: null, cloudStyleName: null } } }
+    await writeFile(file, JSON.stringify(voices))
+    const result = await callTts({ payload: { characterId: 'cobol', text: 'こんにちは' }, options: { cloudApiKey: 'k' } })
+    assert.equal(result.status, 200)
+    assert.equal(JSON.parse(result.calls[0].init.body).model_uuid, 'new-model')
+  } finally {
+    await writeFile(file, original)
+  }
+})

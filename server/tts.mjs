@@ -1,4 +1,4 @@
-import { chatLimits, voiceConfig } from './chat-config.mjs'
+import { chatLimits, readVoiceConfig } from './chat-config.mjs'
 import { isJsonRequest, isSameOrigin } from './request-guard.mjs'
 
 const CLOUD_ENDPOINT = 'https://api.aivis-project.com/v1/tts/synthesize'
@@ -45,7 +45,8 @@ export function ttsMiddleware({ cloudApiKey, cloudModelUuid, engineUrl = 'http:/
     } catch { return fail(400, '読み上げる内容を確認してください。') }
 
     const characterId = payload?.characterId
-    const voice = typeof characterId === 'string' && Object.hasOwn(voiceConfig, characterId) ? voiceConfig[characterId] : null
+    const voices = readVoiceConfig()
+    const voice = typeof characterId === 'string' && Object.hasOwn(voices, characterId) ? voices[characterId] : null
     if (!voice) return fail(404, 'このキャラクターの声はまだありません。')
     const text = typeof payload.text === 'string' ? payload.text.trim() : ''
     if (!text) return fail(400, '読み上げる内容を確認してください。')

@@ -15,3 +15,10 @@ export const affinityPolicy = readSharedJson('affinity-policy.json')
 export const chatLimits = readSharedJson('chat-limits.json')
 export const avatarCues = readSharedJson('avatar-cues.json')
 export const voiceConfig = readSharedJson('voice-config.json')
+/**
+ * The voice settings as they are now on disk. The dev server keeps running while
+ * voices are added or changed, so the voice route reads this on every request.
+ */
+export function readVoiceConfig() {
+  try { return readSharedJson('voice-config.json') } catch { return voiceConfig }
+}
