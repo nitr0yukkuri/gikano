@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm'
+import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMExpression } from '@pixiv/three-vrm'
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, type VRMAnimation } from '@pixiv/three-vrm-animation'
 import type { AvatarConfig } from '../characters'
 import { chooseVariant, motionNames, type MotionName } from './gestures'
@@ -43,6 +43,9 @@ export class AvatarStage {
   private thinking = false
   private listening = false
   private mouth = { value: 0 }
+  private blink: VRMExpression | null = null
+  private blinkClock = 0
+  private nextBlink = 2.5 + Math.random() * 2
   private yaw = 0
   private yawTarget = 0
   private lastTurnAt = -Infinity
@@ -94,6 +97,8 @@ export class AvatarStage {
       vrm.scene.add(proxy)
     }
     this.vrm = vrm
+    const blink = vrm.expressionManager?.getExpression('blink')
+    this.blink = blink?.binds.length ? blink : null
     this.scene.add(vrm.scene)
     this.patchMaterials()
     this.mixer = new THREE.AnimationMixer(vrm.scene)
@@ -117,7 +122,11 @@ export class AvatarStage {
   }
 
   setReduceMotion(value: boolean) { this.options.reduceMotion = value }
-  setThinking(value: boolean) { this.thinking = value; if (!this.oneShot) this.fadeTo(this.baseMotion(), true) }
+  setThinking(value: boolean) {
+    if (this.thinking && !value && this.blinkClock > 1.2) this.nextBlink = Math.min(this.nextBlink, this.blinkClock)
+    this.thinking = value
+    if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
+  }
   setListening(value: boolean) { this.listening = value; if (!this.oneShot) this.fadeTo(this.baseMotion(), true) }
 
   /** Play gestures in order, then return to the base loop. */
@@ -187,7 +196,7 @@ export class AvatarStage {
   }
 
   private baseMotion(): MotionName {
-    if (this.options.isTalking()) return 'TalkShort'
+    if (this.options.isTalking()) return 'Idle'
     if (this.thinking) return 'Think'
     if (this.listening) return 'Listen'
     return 'Idle'
@@ -249,15 +258,15 @@ export class AvatarStage {
     for (const bone of LAYERED_BONES) this.vrm.humanoid.getNormalizedBoneNode(bone)?.quaternion.identity()
     this.mixer.update(delta)
 
-    // Talking layer: small head and chest movement following the voice (from rc_say.py).
+    // Sustained speech shifts posture gently. Only the mouth follows individual syllables.
     const level = this.options.mouthLevel(time)
-    this.talkWeight += ((talking ? 1 : 0) - this.talkWeight) * Math.min(1, delta * 4)
+    this.talkWeight = THREE.MathUtils.damp(this.talkWeight, talking && level > 0.05 ? 1 : 0, 3, delta)
     const amount = this.options.reduceMotion ? 0.4 : 1
     const w = this.talkWeight * amount
-    this.addRotation('head', 3.2 * level * amount + 0.8 * sine(time, 1.7) * w, 2.0 * sine(time, 3.1, 1.1) * w, 1.2 * sine(time, 2.3, 0.4) * w)
-    this.addRotation('neck', 1.2 * level * amount, 0, 0)
-    this.addRotation('upperChest', 0.6 * level * amount, 1.2 * sine(time, 3.1, 0.6) * w, 0)
-    this.mouth.value += (level - this.mouth.value) * Math.min(1, delta * 18)
+    this.addRotation('head', 0.8 * w, 1.4 * sine(time, 3.1, 1.1) * w, 0.6 * sine(time, 2.3, 0.4) * w)
+    this.addRotation('neck', 0.4 * w, 0, 0)
+    this.addRotation('upperChest', 0.4 * w, 0.8 * sine(time, 3.1, 0.6) * w, 0)
+    this.mouth.value = THREE.MathUtils.damp(this.mouth.value, level, level === 0 ? 48 : 22, delta)
 
     // Petting: a gentle head tilt that fades out.
     this.petLevel = Math.max(0, this.petLevel - delta * 0.9)
@@ -272,8 +281,28 @@ export class AvatarStage {
     this.yaw += (this.yawTarget - this.yaw) * Math.min(1, delta * 6)
     this.vrm.scene.rotation.y = this.yaw
 
+    this.updateBlink(delta)
     this.vrm.update(delta)
     this.renderer.render(this.scene, this.camera)
+  }
+
+  private updateBlink(delta: number) {
+    if (!this.blink) return
+    if (this.options.reduceMotion) {
+      this.blink.weight = 0
+      return
+    }
+    this.blinkClock += delta
+    const elapsed = this.blinkClock - this.nextBlink
+    if (elapsed < 0) return
+    // Close quickly, then ease the lids open a little more slowly.
+    this.blink.weight = elapsed < 0.075
+      ? THREE.MathUtils.smoothstep(elapsed, 0, 0.075)
+      : 1 - THREE.MathUtils.smoothstep(elapsed, 0.09, 0.22)
+    if (elapsed >= 0.22) {
+      this.blinkClock = 0
+      this.nextBlink = 3.2 + Math.random() * 3.4
+    }
   }
 
   private addRotation(bone: (typeof LAYERED_BONES)[number], x: number, y: number, z: number) {
