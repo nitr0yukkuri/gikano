@@ -21,6 +21,8 @@ const SHELL_PATHS = [
   '/scene/javascript.webp',
   '/scene/c.webp',
   '/scene/assembly.webp',
+  '/scene/letters.png',
+  '/scene/letters-festival.png',
 ]
 
 self.addEventListener('install', (event) => {

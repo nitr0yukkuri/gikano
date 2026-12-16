@@ -326,6 +326,19 @@ button:disabled { cursor: not-allowed; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+/* Encounter gacha: the generated concept translated into real controls and artwork. */
+.app-loading { display: grid; min-height: 100dvh; place-items: center; background: #261326; color: #ffe5ee; font-weight: 700; }
+.nav-badge { display: grid; place-items: center; min-width: 19px; height: 19px; margin-left: auto; border-radius: 50%; padding: 0 5px; background: #f6d888; color: #673b26; font-size: 10px; }
+.character-card--unowned .card-visual img { filter: grayscale(1) brightness(.7); }
+.character-card--unowned .card-visual { background: #e6dce0; }
+.character-card--unowned .card-content h2 { color: #745862; }
+.character-actions { gap: 18px; }
+.character-actions p { margin: 0 auto 0 0; color: #7d6c70; font-size: 12px; }
+.character-error { color: #8d344a; font-size: 12px; }
+
+.mobile-nav .nav-item { position: relative; }
+.mobile-nav .nav-badge { position: absolute; top: 6px; left: calc(50% + 9px); }
 @media (max-width: 1050px) { .sidebar { flex-basis: 175px; } .conversation-layout { grid-template-columns: minmax(300px, 1fr) minmax(310px, .9fr); } .chat-header, .chat-messages { padding-left: 18px; padding-right: 18px; } .composer-wrap { padding-left: 16px; padding-right: 16px; } .character-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 840px) {
   .app { --mobile-nav-height: calc(68px + env(safe-area-inset-bottom, 0px)); display: block; padding-bottom: var(--mobile-nav-height); }

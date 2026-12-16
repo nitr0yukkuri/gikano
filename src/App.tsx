@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MessageCircle, Settings2, UserRound } from 'lucide-react'
+import { MessageCircle, Settings2, Sparkles, UserRound } from 'lucide-react'
 import { characters, type CharacterId } from './characters'
 import { useDialogueReveal, useSystemReducedMotion } from './use-dialogue-reveal'
 
@@ -18,6 +18,9 @@ import { useGreetings } from './use-greetings'
 import { useTimeSlot } from './use-time-slot'
 import { useUnlocks } from './use-unlocks'
 import { UnlockNotice } from './UnlockNotice'
+import { GachaPage, GachaResult } from './GachaPage'
+import { useRoster } from './use-roster'
+import { availableLetters, BASE_CHARACTERS, isBaseCharacter, type Letter } from './roster'
 import { lastPartner, JEALOUS_WITHIN_MS } from './greetings'
 import { HIDDEN_CHARACTER } from './unlocks'
 
@@ -52,6 +55,7 @@ function App() {
   })
   const { conversations, announcement } = conversation
   const activeMessages = conversations[activeId]
+  const slot = useTimeSlot()
   const director = useAvatarDirector({
     active,
     voiceEnabled: preferences.voice,
@@ -87,6 +91,12 @@ function App() {
     changeAffinity: conversation.changeAffinity,
     play: director.playQuiz,
   })
+  const quizSolved = BASE_CHARACTERS.reduce((sum, id) => sum + quiz.progress[id].solved.length, 0)
+  const roster = useRoster({
+    existingUser: profile !== null || Object.values(conversations).some((messages) => messages.some((message) => message.role === 'user')) || quizSolved > 0 || Boolean(storage.read('gikano.unlocks.v1')) || Boolean(storage.read('gikano.visits.v1')),
+    previousId: activeId,
+    solved: quizSolved,
+  })
   const greetings = useGreetings({
     storage,
     reportStorage,
@@ -100,7 +110,6 @@ function App() {
   })
   markTalked.current = greetings.markTalked
   visitsRef.current = greetings.visits
-  const slot = useTimeSlot()
   const memoryState = useMemories({
     storage,
     reportStorage,
@@ -120,19 +129,32 @@ function App() {
     hiddenConversation: conversations[HIDDEN_CHARACTER],
   })
   const hidden = characters.filter((character) => unlocks.isLocked(character.id)).map((character) => character.id)
-  const blocked = showTitle || unlocks.notice
+  const starterMode = roster.status === 'ready' && !roster.roster?.starterId
+  const [letterSender, setLetterSender] = useState<CharacterId | null>(null)
+  const [archived, setArchived] = useState<Letter | null>(null)
+  const record = roster.roster
+  const pending = record?.pendingReveal
+  const reading = pending ? { id: pending, festival: record.festival.includes(pending) } : archived
+  const badge = record ? availableLetters(record, quizSolved) : 0
+  const notice = unlocks.notice
+  const blocked = showTitle || notice || Boolean(reading)
+  const avatar = { binding: director.binding, reduceMotion: preferences.reduceMotion || systemReducedMotion, voiceError: director.voiceError }
   const hiddenUnsaved = characters.filter((character) => (page !== 'chat' || character.id !== activeId) && conversations[character.id].some((message) => message.pendingValidation))
   const hasStorageErrors = Object.values(storageErrors).some((result) => result && result !== 'ok')
   const hasStorageConflict = Object.values(storageErrors).includes('conflict')
 
   useEffect(() => {
-    if (!unlocks.isLocked(activeId)) return
-    setActiveId('rust')
-    setSelectedId('rust')
-  }, [activeId, unlocks])
+    if (roster.status === 'loading' || starterMode || (!unlocks.isLocked(activeId) && roster.isOwned(activeId))) return
+    const next = roster.roster?.owned[0] ?? 'rust'
+    setActiveId(next)
+    setSelectedId(next)
+  }, [activeId, unlocks, roster.status, roster.roster, starterMode])
   useEffect(() => { reportStorage('preferences', save(storage, 'gikano.preferences.v1', preferences)) }, [preferences, storage, reportStorage])
   useEffect(() => { reportStorage('character', saveActiveCharacter(storage, activeId)) }, [activeId, storage, reportStorage])
   useEffect(() => { if (profile) reportStorage('profile', save(storage, 'gikano.profile.v1', profile)) }, [profile, storage, reportStorage])
+  useEffect(() => {
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0
+  }, [page])
   useEffect(() => {
     if (page !== 'chat') return
     chatPinnedRef.current = true
@@ -146,10 +168,15 @@ function App() {
   }, [reveal.text, reveal.isRevealing, page])
 
 
+  function navigate(next: Page) {
+    setLetterSender(null)
+    setPage(next)
+  }
+
   function leaveTitle(next: Page) {
     setShowTitle(false)
     setSelectedId(activeId)
-    setPage(next)
+    setPage(starterMode ? 'characters' : next)
   }
 
   function changePlayerName(name: string) {
@@ -157,7 +184,37 @@ function App() {
   }
 
   function startConversation() {
+    if (unlocks.isLocked(selectedId) || !roster.isOwned(selectedId)) { setPage('gacha'); return }
     setActiveId(selectedId)
+    setPage('chat')
+  }
+
+  async function startWithSelected() {
+    if (!isBaseCharacter(selectedId)) return
+    const saved = await roster.chooseStarter(selectedId)
+    if (saved) {
+      setActiveId(selectedId)
+      setPage('chat')
+    }
+  }
+
+  async function dismissGachaResult(next: 'talk' | 'profile' | 'later') {
+    if (!reading) return
+    const { id } = reading
+    if (pending && !await roster.dismissReveal(reading)) return
+    setArchived(null)
+    if (next === 'talk') { setSelectedId(id); setActiveId(id); setPage('chat') }
+    if (next === 'profile') { setSelectedId(id); setPage('profile') }
+  }
+
+  function startLetterQuiz() {
+    if (!isBaseCharacter(activeId)) {
+      const partner = record?.owned[0] ?? 'rust'
+      setActiveId(partner)
+      setSelectedId(partner)
+    } else if (quiz.canStart) {
+      quiz.start()
+    }
     setPage('chat')
   }
 
@@ -174,37 +231,49 @@ function App() {
     if (storageErrors.memories && storageErrors.memories !== 'ok') reportStorage('memories', save(storage, 'gikano.memories.v1', memoryState.memories))
   }
 
+  if (roster.status === 'loading') return <div className="app-loading" role="status">技女を準備しています…</div>
+
+  const navigation = <>
+    <NavButton current={page} page="chat" onClick={navigate} icon={<MessageCircle />} label="会話" />
+    <NavButton current={page} page="characters" onClick={navigate} icon={<UserRound />} label="キャラ" />
+    {!starterMode && <NavButton current={page} page="gacha" onClick={navigate} icon={<Sparkles />} label="ガチャ" badge={badge} />}
+    <NavButton current={page} page="settings" onClick={navigate} icon={<Settings2 />} label="設定" />
+  </>
   return (
-    <div className={`app ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`} data-time={slot}>
+    <div className={`app ${page === 'gacha' ? 'app--gacha' : ''} ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`} data-time={slot}>
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
       <a className="skip-link" href="#main-content">本文へ移動</a>
       {hasStorageErrors && <div className="storage-warning" role="alert">{hasStorageConflict ? '保存内容が変更されたか確認できないため、上書きを停止しました。別タブを確認し、未保存の内容をコピーしてから再読み込みしてください。' : '会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。'}<button type="button" onClick={retryStorage}>保存を再試行</button></div>}
-      <aside className="sidebar" aria-label="メインナビゲーション" inert={blocked}>
-        <button className="brand" onClick={() => setPage('chat')} aria-label="技女 会話画面へ">
+      <aside className="sidebar" aria-label="メインナビゲーション" inert={blocked || starterMode}>
+        <button className="brand" onClick={() => navigate('chat')} aria-label="技女 会話画面へ">
           <img src="/logo-sidebar-transparent.png" alt="技女 GIKANO" />
         </button>
-        <nav className="navigation" aria-label="画面を切り替える">
-          <NavButton current={page} page="chat" onClick={setPage} icon={<MessageCircle />} label="会話" />
-          <NavButton current={page} page="characters" onClick={setPage} icon={<UserRound />} label="キャラ" />
-          <NavButton current={page} page="settings" onClick={setPage} icon={<Settings2 />} label="設定" />
-        </nav>
+        <nav className="navigation" aria-label="画面を切り替える">{navigation}</nav>
       </aside>
       <main id="main-content" className={`main main--${page} ${hiddenUnsaved.length ? 'main--has-unsaved' : ''}`} inert={blocked}>
         {hiddenUnsaved.length > 0 && <div className="unsaved-global" role="status">{hiddenUnsaved.map((character) => character.name).join('・')}に未保存の発言があります。再読み込みすると消えます。<button type="button" onClick={() => { setActiveId(hiddenUnsaved[0].id); setSelectedId(hiddenUnsaved[0].id); setPage('chat') }}>会話を確認</button></div>}
-        {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={{ binding: director.binding, reduceMotion: preferences.reduceMotion || systemReducedMotion, voiceError: director.voiceError }} onComposerFocus={director.setComposerFocus} memories={memoryState.memories[activeId]} memoryCard={memoryState.card?.characterId === activeId ? memoryState.card : null} quiz={quiz} />}
-        {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => setPage('profile')} isLocked={unlocks.isLocked} />}
+        {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={avatar} onComposerFocus={director.setComposerFocus} memories={memoryState.memories[activeId]} memoryCard={memoryState.card?.characterId === activeId ? memoryState.card : null} quiz={quiz} />}
+        {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => { if (starterMode) void startWithSelected(); else setPage('profile') }} onLocked={(id) => { setPage('gacha'); setLetterSender(id) }} isLocked={(id) => !roster.isOwned(id)} isSecretLocked={unlocks.isLocked} starterMode={starterMode} busy={roster.busy} error={roster.error} />}
         {page === 'profile' && <ProfilePage selected={selected} affinity={conversation.affinities[selectedId]} memories={memoryState.memories[selectedId]} quizSolved={quiz.progress[selectedId].solved.length} recollection={memoryNotes.recollections[selectedId]?.text ?? ''} onForget={() => memoryNotes.forget(selectedId)} onBack={() => setPage('characters')} onStart={startConversation} />}
+        {page === 'gacha' && <GachaPage
+          roster={roster.roster} busy={roster.busy} error={roster.error} quizSolved={quizSolved}
+          assemblyLocked={unlocks.isLocked(HIDDEN_CHARACTER)} initialSender={letterSender} initialAlbum={false}
+          onOpen={(letter) => { void roster.open(letter) }} onRead={setArchived}
+          onChat={startLetterQuiz}
+          onCollection={() => setPage('characters')}
+        />}
         {page === 'settings' && <SettingsPage preferences={preferences} onChange={setPreferences} onChat={() => setPage('chat')} playerName={profile?.name ?? ''} onPlayerNameChange={changePlayerName} onTitle={() => setShowTitle(true)} />}
       </main>
-      <nav className="mobile-nav" aria-label="画面を切り替える" inert={blocked}>
-        <NavButton current={page} page="chat" onClick={setPage} icon={<MessageCircle />} label="会話" />
-        <NavButton current={page} page="characters" onClick={setPage} icon={<UserRound />} label="キャラ" />
-        <NavButton current={page} page="settings" onClick={setPage} icon={<Settings2 />} label="設定" />
-      </nav>
-      {!showTitle && unlocks.notice && <UnlockNotice
+      <nav className="mobile-nav" aria-label="画面を切り替える" inert={blocked || starterMode}>{navigation}</nav>
+      {!showTitle && notice && !reading && <UnlockNotice
         character={characters.find((character) => character.id === HIDDEN_CHARACTER)!}
         onMeet={() => { unlocks.dismissNotice(); setSelectedId(HIDDEN_CHARACTER); setActiveId(HIDDEN_CHARACTER); setPage('chat') }}
         onLater={unlocks.dismissNotice}
+      />}
+      {!showTitle && reading && <GachaResult
+        key={reading.id + reading.festival} letter={reading} fresh={Boolean(pending)}
+        voice={preferences.voice} busy={roster.busy} error={roster.error}
+        onClose={(next) => { void dismissGachaResult(next) }}
       />}
       {showTitle && <TitleScreen
         name={profile?.name ?? ''}
@@ -219,9 +288,9 @@ function App() {
   )
 }
 
-function NavButton({ current, page, onClick, icon, label }: { current: Page; page: Page; onClick: (page: Page) => void; icon: React.ReactNode; label: string }) {
+function NavButton({ current, page, onClick, icon, label, badge }: { current: Page; page: Page; onClick: (page: Page) => void; icon: React.ReactNode; label: string; badge?: number }) {
   const isActive = current === page || (current === 'profile' && page === 'characters')
-  return <button className={`nav-item ${isActive ? 'is-active' : ''}`} aria-current={isActive ? 'page' : undefined} onClick={() => onClick(page)}>{icon}<span>{label}</span></button>
+  return <button className={`nav-item ${isActive ? 'is-active' : ''}`} aria-current={isActive ? 'page' : undefined} onClick={() => onClick(page)}>{icon}<span>{label}</span>{badge && badge > 0 ? <b className="nav-badge" aria-label={`開けられる手紙${badge}通`}>{badge}</b> : null}</button>
 }
 
 
