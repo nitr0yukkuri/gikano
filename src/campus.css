@@ -36,11 +36,16 @@
 .campus-view .stage { position:absolute; inset:0; max-height:none; }
 .campus-view .stage-top,.campus-view .stage-hint { display:none; }
 .campus-view .stage--scene .stage-image img { object-position:center top; }
-.school-date { background:#fffaf0ed; border:1px solid #e1b996; box-shadow:0 4px 16px #68243b21; }
-.school-date { display:flex; align-items:center; gap:8px; color:#75274a; padding:10px 16px; border-radius:25px; font-size:14px; font-weight:700; }
-.school-date { position:absolute; top:24px; z-index:3; }
+.school-date,.wardrobe>button,.wardrobe>div { background:#fffaf0ed; border:1px solid #e1b996; box-shadow:0 4px 16px #68243b21; }
+.school-date,.wardrobe>button { display:flex; align-items:center; gap:8px; color:#75274a; padding:10px 16px; border-radius:25px; font-size:14px; font-weight:700; }
+.school-date,.wardrobe { position:absolute; top:24px; z-index:3; }
 .school-date { left:4%; }
 .school-date span { border-left:1px solid #dbb397; padding-left:10px; }
+.wardrobe { right:4%; }
+.wardrobe>div { position:absolute; right:0; top:48px; min-width:175px; padding:9px; border-radius:12px; }
+.wardrobe>div button { display:block; width:100%; border:0; background:none; text-align:left; padding:10px; color:#713145; font-size:14px; border-radius:8px; }
+.wardrobe>div button[aria-pressed=true] { background:#f6d6d7; }
+.wardrobe small { font-size:11px; padding:4px; }
 .campus-greeting,.story-dialogue {
   position:absolute; bottom:4%; left:5%; width:90%; z-index:2; padding:24px 28px; border-radius:20px;
   border:1px solid #fff9de; outline:1px solid #dba77f; outline-offset:-6px; background:linear-gradient(135deg,#fffef6f7,#ffedebed);
@@ -71,6 +76,11 @@
 .campus-links svg { color:#bd5266; }
 .campus-links small { color:#835f5e; font-size:12px; }
 .campus-links button:hover,.photo-grid button:enabled:hover { border-color:#ad3354; background:#fff1eb; }
+.illustrated-outfit { position:absolute; inset:0; background:#401b29; overflow:hidden; container-type:size; }
+.illustrated-outfit span { position:absolute; top:0; left:50%; transform:translateX(-50%); height:100%; }
+.look-knit span { width:max(100cqw,150cqh); aspect-ratio:1.5; height:auto; background:url('/scene/rust-story.png') 100% 50% / 200% 300%; }
+.look-yukata span { width:max(66.7cqh,min(100cqw,96cqh)); background: url('/scene/letters-festival.png') var(--position) 33% / 300% auto; }
+.look-yukata::before { content:''; position:absolute; inset:-24px; background:url('/scene/letters-festival.png') center/cover; filter:blur(22px); }
 
 
 /* Story stills and replay */
@@ -125,8 +135,8 @@
   .campus-greeting h1 { font-size:21px; gap:6px 14px; }
   .campus-greeting p { line-height:1.55; margin:6px 0 9px; font-size:14px; }
   .campus-greeting button { font-size:13px; padding:9px; }
-  .school-date { top:12px; }
-  .school-date { font-size:12px; padding:8px 12px; }
+  .school-date,.wardrobe { top:12px; }
+  .school-date,.wardrobe>button { font-size:12px; padding:8px 12px; }
   .campus-agenda { gap:12px; padding:16px; }
   .campus-agenda header { display:flex; justify-content:space-between; flex-direction:row-reverse; align-items:center; }
   .campus-agenda h2 { font-size:20px; margin:0; }

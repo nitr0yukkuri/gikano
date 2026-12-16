@@ -1,12 +1,12 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { ArrowLeft, BookOpen, CalendarDays, Camera, ChevronRight, Heart, LockKeyhole, Mail, MessageCircle, Puzzle, Volume2 } from 'lucide-react'
+import { ArrowLeft, BookOpen, CalendarDays, Camera, ChevronRight, Heart, LockKeyhole, Mail, MessageCircle, Puzzle, Shirt, Volume2 } from 'lucide-react'
 import { CharacterStage, type StageAvatarProps } from './CharacterStage'
 import { characters, type Character, type CharacterId } from './characters'
 import type { TimeSlot } from './greetings'
 import { milestonesFor, type Memories } from './memories'
 import { ending, episodes, relationship, storyLine, type Story } from './story'
 import { voicePlayer } from './voice/voice-player'
-import type { Page } from './types'
+import type { Outfit, Page } from './types'
 
 const slotNames = { morning: '朝', day: '昼', evening: '放課後', night: '夜' }
 const chapter = (index: number) => index === episodes.length - 1 ? '最終話' : `第${index + 1}話`
@@ -27,22 +27,36 @@ type HomeProps = {
   welcome: string
   memories: number[]
   solved: number
+  outfit: Outfit
+  yukata: boolean
+  onOutfit: (value: Outfit) => void
   onPage: (page: Page) => void
   onStory: (index: number) => void
   onQuiz: () => void
   onMeetRust: () => void
 }
 
-export function HomePage({ active, avatar, affinity, rustAffinity, rustOwned, story, slot, welcome, memories, solved, onPage, onStory, onQuiz, onMeetRust }: HomeProps) {
+export function HomePage({ active, avatar, affinity, rustAffinity, rustOwned, story, slot, welcome, memories, solved, outfit, yukata, onOutfit, onPage, onStory, onQuiz, onMeetRust }: HomeProps) {
+  const [wardrobe, setWardrobe] = useState(false)
   const index = story.length
   const next = episodes[index]
   const result = ending(story)
   const remaining = next ? Math.max(0, next.required - rustAffinity) : 0
+  const knit = active.id === 'rust' && index >= 4
   const date = new Date().toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' })
   return <section className="campus">
     <div className="campus-view">
-      <CharacterStage character={active} affinity={affinity} avatar={avatar} memories={memories} />
+      <CharacterStage character={active} affinity={affinity} avatar={avatar} memories={memories} outfit={outfit} />
       <div className="school-date"><CalendarDays size={17} />{date}<span>{slotNames[slot]}</span></div>
+      {(knit || yukata) && <div className="wardrobe">
+        <button aria-expanded={wardrobe} onClick={() => setWardrobe(!wardrobe)}><Shirt size={18} /> 衣装</button>
+        {wardrobe && <div>{(['usual', 'knit', 'yukata'] as const).map(value => {
+          if ((value === 'knit' && !knit) || (value === 'yukata' && !yukata)) return null
+          return <button key={value} aria-pressed={value === outfit} onClick={() => { onOutfit(value); setWardrobe(false) }}>
+            {{ usual: 'いつもの服', knit: '古書店のニット', yukata: '夏祭りの浴衣' }[value]}
+          </button>
+        })}<small>特別衣装はイラストで表示</small></div>}
+      </div>}
       <div className="campus-greeting">
         <h1>{active.name}<span><Heart size={14} fill="currentColor" /> {relationship(active.id, affinity, story)} ・ {affinity}</span></h1>
         <p>{welcome}</p>
@@ -119,7 +133,7 @@ export function StoryPage({ index, story, voice, affinity, replay, onComplete, o
         {step === 'end' && <h2>{final ? (choice === 0 ? '恋人エンド　ふたりの「また明日」' : '親友エンド　窓際のふたり') : '次の約束'}</h2>}
         <p>{text}</p>
         {quiz && (step === 'quiz' || step === 'hint') && <pre>{quiz.code}</pre>}
-        {step === 'end' && !replay && <small>思い出をアルバムに追加{gain > 0 && `　♥ 好感度 +${gain}`}</small>}
+        {step === 'end' && !replay && <small>思い出をアルバムに追加{gain > 0 && `　♥ 好感度 +${gain}`}{index === 3 && '　衣装「古書店のニット」を解放'}</small>}
       </div>
       <div className="scene-buttons">
         {step === 'intro' && <button onClick={() => setStep('talk')}>続きを読む <ChevronRight size={16} /></button>}

@@ -153,6 +153,9 @@ function App() {
   const badge = record ? availableLetters(record, quizSolved) : 0
   const notice = unlocks.notice && page !== 'story'
   const blocked = showTitle || notice || Boolean(reading)
+  const yukata = isBaseCharacter(activeId) && Boolean(record?.festival.includes(activeId))
+  const savedOutfit = preferences.outfits[activeId]
+  const outfit = savedOutfit === 'knit' && activeId === 'rust' && story.length >= 4 ? 'knit' : savedOutfit === 'yukata' && yukata ? 'yukata' : 'usual'
   const avatar = { binding: director.binding, reduceMotion: preferences.reduceMotion || systemReducedMotion, voiceError: director.voiceError }
   const hiddenUnsaved = characters.filter((character) => (page !== 'chat' || character.id !== activeId) && conversations[character.id].some((message) => message.pendingValidation))
   const hasStorageErrors = Object.values(storageErrors).some((result) => result && result !== 'ok')
@@ -294,7 +297,8 @@ function App() {
         {page === 'home' && <HomePage
           active={active} avatar={avatar} affinity={conversation.affinities[activeId]} rustAffinity={conversation.affinities.rust}
           rustOwned={roster.isOwned('rust')} story={story} slot={slot} welcome={welcome} memories={memoryState.memories[activeId]}
-          solved={quiz.solvedCount}
+          solved={quiz.solvedCount} outfit={outfit} yukata={yukata}
+          onOutfit={value => setPreferences({ ...preferences, outfits: { ...preferences.outfits, [activeId]: value } })}
           onPage={navigate} onStory={startStory} onMeetRust={() => visitRust('home')}
           onQuiz={() => { if (quiz.canStart) quiz.start(); setPage('chat') }}
         />}
@@ -304,7 +308,7 @@ function App() {
         {page === 'album' && <AlbumPage story={story} memories={memoryState.memories}
           owned={id => roster.isOwned(id) && !unlocks.isLocked(id)} onReplay={startStory}
           onHome={() => navigate('home')} onLetters={() => { setOpenAlbum(true); setPage('gacha') }} />}
-        {page === 'chat' && <ChatPage relationshipLabel={relationship(activeId, conversation.affinities[activeId], story)} active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={avatar} onComposerFocus={director.setComposerFocus} memories={memoryState.memories[activeId]} memoryCard={memoryState.card?.characterId === activeId ? memoryState.card : null} quiz={quiz} />}
+        {page === 'chat' && <ChatPage outfit={outfit} relationshipLabel={relationship(activeId, conversation.affinities[activeId], story)} active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={avatar} onComposerFocus={director.setComposerFocus} memories={memoryState.memories[activeId]} memoryCard={memoryState.card?.characterId === activeId ? memoryState.card : null} quiz={quiz} />}
         {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => { if (starterMode) void startWithSelected(); else setPage('profile') }} onLocked={(id) => { setPage('gacha'); setLetterSender(id) }} isLocked={(id) => !roster.isOwned(id)} isSecretLocked={unlocks.isLocked} starterMode={starterMode} busy={roster.busy} error={roster.error} />}
         {page === 'profile' && <ProfilePage selected={selected} affinity={conversation.affinities[selectedId]} memories={memoryState.memories[selectedId]} quizSolved={quiz.progress[selectedId].solved.length} recollection={memoryNotes.recollections[selectedId]?.text ?? ''} onForget={() => memoryNotes.forget(selectedId)} onBack={() => setPage('characters')} onStart={startConversation} />}
         {page === 'gacha' && <GachaPage

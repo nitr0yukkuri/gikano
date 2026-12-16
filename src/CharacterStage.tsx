@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { Heart } from 'lucide-react'
 import affinityPolicy from '../shared/affinity-policy.json'
+import type { Outfit } from './types'
 import type { Character } from './characters'
 import { AvatarView } from './avatar/AvatarView'
 import { StageInteraction } from './StageInteraction'
@@ -12,7 +13,7 @@ const initialAffinity = affinityPolicy.initial
 
 export type StageAvatarProps = { binding: AvatarBinding; reduceMotion: boolean; voiceError: string }
 
-export function CharacterStage({ character, affinity, avatar, relationshipLabel, fullBody = false, memories = [], memoryCard = null }: { character: Character; affinity: number | null; avatar?: StageAvatarProps; relationshipLabel?: string; fullBody?: boolean; memories?: number[]; memoryCard?: MemoryCard | null }) {
+export function CharacterStage({ character, affinity, avatar, outfit, relationshipLabel, fullBody = false, memories = [], memoryCard = null }: { character: Character; affinity: number | null; avatar?: StageAvatarProps; outfit: Outfit; relationshipLabel?: string; fullBody?: boolean; memories?: number[]; memoryCard?: MemoryCard | null }) {
   const value = affinity ?? initialAffinity
   const [canRotate, setCanRotate] = useState(false)
   const percentage = (value - affinityPolicy.min) / (affinityPolicy.max - affinityPolicy.min) * 100
@@ -39,7 +40,7 @@ export function CharacterStage({ character, affinity, avatar, relationshipLabel,
         })()}
       </div>
     </div>
-    <StageInteraction
+    {outfit !== 'usual' ? <div className={`illustrated-outfit look-${outfit} sender-${character.id}`} role="img" aria-label={`${character.name}の特別衣装`}><span /></div> : <StageInteraction
       key={character.id}
       characterName={character.name}
       fullBody={fullBody}
@@ -54,7 +55,7 @@ export function CharacterStage({ character, affinity, avatar, relationshipLabel,
           ? <AvatarView key={character.id} character={character} binding={avatar.binding} reduceMotion={avatar.reduceMotion} fullBody={fullBody} onReadyChange={setCanRotate} fallback={image} />
           : image
       })()}
-    </StageInteraction>
+    </StageInteraction>}
     {memoryCard && <div className="memory-card" role="status">
       <span>✦ 思い出 {memoryCard.index + 1} / {memoryCard.total} を解放 ✦</span>
       <strong>「{memoryCard.title}」</strong>

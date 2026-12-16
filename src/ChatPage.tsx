@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { ChevronRight, Heart, MessageCircle, Puzzle, Scan, ScrollText, Send, Sparkles } from 'lucide-react'
+import type { Outfit } from './types'
 import type { Character } from './characters'
 import type { useConversation } from './use-conversation'
 import type { useDialogueReveal } from './use-dialogue-reveal'
@@ -11,6 +12,7 @@ import { codeLines } from './quiz'
 
 type Props = {
   active: Character
+  outfit: Outfit
   relationshipLabel: string
   conversation: ReturnType<typeof useConversation>
   reveal: ReturnType<typeof useDialogueReveal>
@@ -24,7 +26,7 @@ type Props = {
   quiz?: ReturnType<typeof useQuiz>
 }
 
-export function ChatPage({ active, relationshipLabel, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus, memories, memoryCard, quiz }: Props) {
+export function ChatPage({ active, outfit, relationshipLabel, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus, memories, memoryCard, quiz }: Props) {
   const activeId = active.id
   const { conversations, affinities, errors, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText } = conversation
   const hasUnvalidated = conversations[activeId].some((message) => message.pendingValidation)
@@ -42,10 +44,10 @@ export function ChatPage({ active, relationshipLabel, conversation, reveal, endR
   const firstCurrent = Math.max(0, lastUser)
   return (
     <div className={`conversation-layout conversation-layout--novel ${logOpen ? 'is-log-open' : ''} ${fullBody ? 'is-full-body' : ''}`} style={{ '--character-accent': active.accent } as CSSProperties}>
-      <CharacterStage relationshipLabel={relationshipLabel} character={active} fullBody={fullBody} affinity={affinities[activeId]} avatar={avatar} memories={memories} memoryCard={memoryCard} />
+      <CharacterStage outfit={outfit} relationshipLabel={relationshipLabel} character={active} fullBody={fullBody} affinity={affinities[activeId]} avatar={avatar} memories={memories} memoryCard={memoryCard} />
       <button type="button" className="framing-toggle" aria-controls="conversation-panel" aria-expanded={!fullBody} onClick={() => setFullBody(value => !value)}>
         {fullBody ? <MessageCircle size={16} aria-hidden="true" /> : <Scan size={16} aria-hidden="true" />}
-        {fullBody ? '会話に戻る' : '全身を見る'}
+        {fullBody ? '会話に戻る' : outfit === 'usual' ? '全身を見る' : 'イラストを見る'}
       </button>
       <section id="conversation-panel" className="chat-panel" hidden={fullBody} aria-label={`${active.name}との会話`}>
         <header className="chat-header">

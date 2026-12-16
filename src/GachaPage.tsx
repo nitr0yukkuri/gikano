@@ -144,7 +144,7 @@ export function GachaResult({ letter, fresh, busy, error, voice, onClose }: {
     <article>
       <div className={`portrait sender-${id}`} />
       <div className="letter-copy">
-        <small>{festival ? '夏祭りの手紙' : '放課後のラブレター'}</small>
+        <small>{festival ? '夏祭りの手紙 ・ 浴衣を獲得' : '放課後のラブレター'}</small>
         <h2 id="received-title">{name}{fresh && !festival ? ' と出会った！' : ' からの手紙'}</h2>
         <p aria-live="polite">{text}</p>
         {voice && <button className="listen-letter" onClick={readAloud}><Volume2 size={16} />{silent ? '音声を再試行' : '声で聴く'}</button>}
