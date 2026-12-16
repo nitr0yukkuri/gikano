@@ -260,3 +260,16 @@ test('a pasted API key in the context is redacted', async () => {
   assert.equal(result.status, 200)
   assert.ok(!result.forwarded.messages[1].content.includes(apiKey))
 })
+
+test('only Rust gets her current promise or confirmed ending as conversation data', async () => {
+  const getContext = async (characterId, context) => {
+    const result = await run({ payload: { characterId, messages, context } })
+    assert.equal(result.status, 200)
+    return JSON.parse(result.forwarded.messages[1].content).context
+  }
+  const rustPromise = '次の放課後、パソコン室に来て。'
+  assert.deepEqual(await getContext('rust', { rustPromise }), { rustPromise })
+  assert.deepEqual(await getContext('rust', { rustPromise, rustEnding: '親友' }), { rustEnding: '親友' })
+  assert.equal(await getContext('rust', { rustEnding: '未知の関係' }), undefined)
+  assert.equal(await getContext('javascript', { rustPromise, rustEnding: '恋人' }), undefined)
+})

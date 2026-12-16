@@ -82,6 +82,7 @@ function App() {
     const context = {
       ...(profile?.name ? { playerName: profile.name } : {}),
       ...(memoryNotes.recollections[id]?.text ? { recollection: memoryNotes.recollections[id]!.text } : {}),
+      ...(id === 'rust' && story.length ? result ? { rustEnding: result } : { rustPromise: episodes[story.length - 1].promise } : {}),
       ...partnerContext(id),
     }
     return Object.keys(context).length ? context : undefined
@@ -118,6 +119,7 @@ function App() {
     visible: page === 'chat' && !showTitle,
     idle: !conversation.pending && !reveal.isRevealing,
     playerName: profile?.name,
+    rustEnding: result,
     addLocalLines: conversation.addLocalLines,
     play: director.playGreeting,
   })

@@ -852,6 +852,21 @@ function continueRustRoute(rust, rustStory, rustStoryDay) {
   fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
 }
 
+test('Rust remembers the promised place on a later day and shares it in chat', async () => {
+  continueRustRoute(50, [0, 0], '2020-01-01')
+  assert.ok(screen.getByText(/温室の鍵、借りてきたわ/))
+  fireEvent.click(screen.getByRole('button', { name: 'Rust と話す' }))
+  let context
+  globalThis.fetch = async (_url, options) => {
+    context = JSON.parse(options.body).context
+    return response('温室で待っているわ。')
+  }
+  submit('次はどこで会う？')
+  await screen.findByText('温室で待っているわ。')
+  assert.match(context.rustPromise, /温室に、同じ色の花/)
+  assert.equal(context.rustEnding, undefined)
+})
+
 test('a Rust chapter needs the previous promise and affinity, and a missed question can be retried', () => {
   const click = name => fireEvent.click(screen.getByRole('button', { name }))
   const saved = () => JSON.parse(localStorage.getItem('gikano.affinities.v1'))
@@ -878,7 +893,7 @@ test('a Rust chapter needs the previous promise and affinity, and a missed quest
   assert.ok(screen.getByText(/温室に、同じ色の花/))
 })
 
-test('a confirmed friendship survives a reload and replaying the romance ending', () => {
+test('a confirmed friendship survives a reload and replaying the romance ending', async () => {
   const click = name => fireEvent.click(screen.getByRole('button', { name }))
   continueRustRoute(80, [0, 1, 0, 1, 0])
   click(/約束の場所へ行く/)
@@ -901,4 +916,14 @@ test('a confirmed friendship survives a reload and replaying the romance ending'
   click('エンディングへ')
   assert.ok(screen.getByText(/恋人エンド/))
   assert.equal(localStorage.getItem('gikano.affinities.v1'), saved)
+  click('Rustと話す')
+  assert.ok(screen.getByRole('button', { name: /好きな本を教えて/ }))
+  let context
+  globalThis.fetch = async (_url, options) => {
+    context = JSON.parse(options.body).context
+    return response('一緒に読もう。')
+  }
+  click(/好きな本を教えて/)
+  await screen.findByText('一緒に読もう。')
+  assert.equal(context.rustEnding, '親友')
 })
