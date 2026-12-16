@@ -14,8 +14,9 @@ function cleanText(value, max) {
  * @param {unknown} raw payload.context from the browser
  * @param {Record<string, { name: string }>} profiles
  * @param {string | null} secret text to redact (the API key), if any
+ * @param {string} characterId current conversation partner
  */
-export function readPlayerContext(raw, profiles, secret = null) {
+export function readPlayerContext(raw, profiles, secret = null, characterId = '') {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const redact = (text) => secret ? text.replaceAll(secret, '[APIキーを伏せました]') : text
   const context = {}
@@ -23,6 +24,11 @@ export function readPlayerContext(raw, profiles, secret = null) {
   if (name) context.playerName = redact(name)
   const recollection = cleanText(raw.recollection, MAX_RECOLLECTION_CHARS)
   if (recollection) context.recollection = redact(recollection)
+  if (characterId === 'rust') {
+    const promise = cleanText(raw.rustPromise, 120)
+    if (raw.rustEnding === '恋人' || raw.rustEnding === '親友') context.rustEnding = raw.rustEnding
+    else if (promise) context.rustPromise = redact(promise)
+  }
   const partner = raw.lastPartner
   if (partner && typeof partner === 'object' && typeof partner.characterId === 'string' && Object.hasOwn(profiles, partner.characterId) &&
     Number.isInteger(partner.minutesAgo) && partner.minutesAgo >= 0 && partner.minutesAgo <= 60 * 24 * 365) {

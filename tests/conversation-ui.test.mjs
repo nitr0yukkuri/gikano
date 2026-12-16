@@ -17,7 +17,7 @@ dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEve
 
 const React = (await import('react')).default
 const { render, screen, fireEvent, waitFor, cleanup, act } = await import('@testing-library/react')
-const vite = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' })
+const vite = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true, ws: false }, appType: 'custom' })
 const { default: App } = await vite.ssrLoadModule('/src/App.tsx')
 
 beforeEach(() => localStorage.clear())
@@ -680,6 +680,7 @@ test('a returning visitor continues from the title and can rename in settings', 
   renderApp()
   assert.ok(screen.getByText(/ゆう さん/))
   fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rust と話す' }))
   assert.equal(screen.queryByRole('dialog', { name: '技女 GIKANO' }), null)
   assert.ok(screen.getByRole('textbox', { name: 'メッセージ' }))
   fireEvent.click(screen.getAllByRole('button', { name: '設定' })[0])
@@ -742,6 +743,7 @@ test('coming back after a few days, she greets the person by name and offers cho
   localStorage.setItem('gikano.visits.v1', JSON.stringify({ rust: { talkedAt: hoursAgo(24 * 4) } }))
   renderApp()
   fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rust と話す' }))
   const expected = greetingData.rust.returning.map((line) => fill(line, 'ゆう'))
   await waitFor(() => {
     const saved = JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust
@@ -757,6 +759,7 @@ test('right after talking with another girl she notices, but not twice in a row'
   localStorage.setItem('gikano.visits.v1', JSON.stringify({ rust: { talkedAt: hoursAgo(1) }, javascript: { talkedAt: hoursAgo(0.1) } }))
   const view = renderApp()
   fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rust と話す' }))
   const expected = greetingData.rust.afterOther.map((line) => fill(line, 'ゆう', 'JavaScript'))
   await waitFor(() => assert.ok(expected.includes(JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.at(-1).text)))
   const count = JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.length
@@ -764,6 +767,7 @@ test('right after talking with another girl she notices, but not twice in a row'
   view.unmount()
   renderApp()
   fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rust と話す' }))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)) })
   assert.equal(JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.length, count)
 })
@@ -775,11 +779,35 @@ test('no greeting interrupts a conversation that just happened, and sending mark
   globalThis.fetch = async () => response('うん。')
   renderApp()
   fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rust と話す' }))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)) })
   assert.equal(JSON.parse(localStorage.getItem('gikano.conversations.v1')).rust.length, 3)
   await act(async () => { submit('ただいま') })
   await screen.findByText('うん。', {}, { timeout: 3000 })
   assert.ok(Date.now() - Date.parse(JSON.parse(localStorage.getItem('gikano.visits.v1')).rust.talkedAt) < 60_000)
+})
+
+test('unowned characters stay silhouetted until acquired, including the highlighted starter', async () => {
+  const { CharacterPage } = await vite.ssrLoadModule('/src/CharacterPages.tsx')
+  let opened
+  const cards = (owned, starterMode = false) => React.createElement(CharacterPage, {
+    selectedId: 'rust', starterMode,
+    isLocked: id => !owned.includes(id),
+    isSecretLocked: id => id === 'assembly',
+    onLocked: id => { opened = id },
+  })
+  const view = render(cards([], true))
+  assert.equal(view.container.querySelectorAll('.card-visual .silhouette').length, 4)
+  assert.equal(view.container.querySelectorAll('.card-visual img').length, 0)
+  view.rerender(cards(['rust']))
+  const locked = screen.getByRole('button', { name: 'JavaScript 未加入・手紙を開く' })
+  assert.ok(locked.querySelector('.silhouette'))
+  assert.equal(locked.querySelector('img'), null)
+  fireEvent.click(locked)
+  assert.equal(opened, 'javascript')
+  view.rerender(cards(['rust', 'javascript']))
+  assert.ok(screen.getByRole('button', { name: /JavaScript/ }).querySelector('img'))
+  assert.equal(view.container.querySelectorAll('.card-visual .silhouette').length, 2)
 })
 
 test('Assembly sleeps as a silhouette until two memories with someone else, then wakes with a notice', async () => {
@@ -827,6 +855,7 @@ test('the chat request tells her who the person was just talking with', async ()
   globalThis.fetch = async (url, options) => { bodies.push(JSON.parse(options.body)); return response('……そう。') }
   renderApp()
   fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rust と話す' }))
   await act(async () => { submit('ただいま') })
   await screen.findByText('……そう。', {}, { timeout: 3000 })
   assert.equal(bodies[0].context.lastPartner.characterId, 'javascript')
@@ -835,4 +864,89 @@ test('the chat request tells her who the person was just talking with', async ()
   await act(async () => { submit('もう一回') })
   await waitFor(() => assert.equal(bodies.length, 2))
   assert.equal(bodies[1].context.lastPartner, undefined)
+})
+
+function continueRustRoute(rust, rustStory, rustStoryDay) {
+  localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
+  localStorage.setItem('gikano.preferences.v1', JSON.stringify({ voice: false }))
+  localStorage.setItem('gikano.unlocks.v1', JSON.stringify({ assembly: new Date().toISOString() }))
+  localStorage.setItem('gikano.affinities.v1', JSON.stringify({ rust, rustStory, rustStoryDay }))
+  renderApp()
+  fireEvent.click(screen.getByRole('button', { name: 'つづきから' }))
+}
+
+test('Rust remembers the promised place on a later day and shares it in chat', async () => {
+  continueRustRoute(50, [0, 0], '2020-01-01')
+  assert.ok(screen.getByText(/温室の鍵、借りてきたわ/))
+  fireEvent.click(screen.getByRole('button', { name: 'Rust と話す' }))
+  let context
+  globalThis.fetch = async (_url, options) => {
+    context = JSON.parse(options.body).context
+    return response('温室で待っているわ。')
+  }
+  submit('次はどこで会う？')
+  await screen.findByText('温室で待っているわ。')
+  assert.match(context.rustPromise, /温室に、同じ色の花/)
+  assert.equal(context.rustEnding, undefined)
+})
+
+test('a Rust chapter needs the previous promise and affinity, and a missed question can be retried', () => {
+  const click = name => fireEvent.click(screen.getByRole('button', { name }))
+  const saved = () => JSON.parse(localStorage.getItem('gikano.affinities.v1'))
+  continueRustRoute(39, [1])
+  click(/あと1で解放/)
+  assert.ok(screen.getByRole('textbox', { name: 'メッセージ' }))
+  assert.deepEqual(saved().rustStory, [1])
+  cleanup()
+  continueRustRoute(40, [1])
+  click(/約束の場所へ行く/)
+  click('続きを読む')
+  assert.ok(screen.getByText(/見てたって言われても/))
+  click('一緒にコードを見る')
+  click('let s2 = &s1;')
+  assert.ok(screen.getByText(/中身を複製/))
+  assert.equal(saved().rust, 40)
+  click('let s2 = s1.clone();')
+  click('しおり、もう一枚作ろうか')
+  click('次の約束を聞く')
+  assert.deepEqual(saved().rustStory, [1, 1])
+  assert.match(saved().rustStoryDay, /^\d{4}-\d{2}-\d{2}$/)
+  assert.equal(saved().rust, 50)
+  click('ホームに戻る')
+  assert.ok(screen.getByText(/温室に、同じ色の花/))
+})
+
+test('a confirmed friendship survives a reload and replaying the romance ending', async () => {
+  const click = name => fireEvent.click(screen.getByRole('button', { name }))
+  continueRustRoute(80, [0, 1, 0, 1, 0])
+  click(/約束の場所へ行く/)
+  click('続きを読む')
+  click('好きだよ。これからも一緒にいよう')
+  click('選び直す')
+  click('大切な友達でいたい')
+  click('エンディングへ')
+  assert.ok(screen.getByText(/親友エンド/))
+  const saved = localStorage.getItem('gikano.affinities.v1')
+  assert.deepEqual(JSON.parse(saved).rustStory, [0, 1, 0, 1, 0, 1])
+  assert.equal(JSON.parse(saved).rust, 100)
+  cleanup()
+  renderApp()
+  click('つづきから')
+  click(/アルバムで読み返す/)
+  click(/最終話/)
+  click('続きを読む')
+  click('好きだよ。これからも一緒にいよう')
+  click('エンディングへ')
+  assert.ok(screen.getByText(/恋人エンド/))
+  assert.equal(localStorage.getItem('gikano.affinities.v1'), saved)
+  click('Rustと話す')
+  assert.ok(screen.getByRole('button', { name: /好きな本を教えて/ }))
+  let context
+  globalThis.fetch = async (_url, options) => {
+    context = JSON.parse(options.body).context
+    return response('一緒に読もう。')
+  }
+  click(/好きな本を教えて/)
+  await screen.findByText('一緒に読もう。')
+  assert.equal(context.rustEnding, '親友')
 })

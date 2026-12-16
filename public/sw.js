@@ -18,9 +18,12 @@ const SHELL_PATHS = [
   '/characters/c-cutout.png',
   '/characters/assembly-cutout.png',
   '/scene/rust.webp',
+  '/scene/rust-story.png',
   '/scene/javascript.webp',
   '/scene/c.webp',
   '/scene/assembly.webp',
+  '/scene/letters.png',
+  '/scene/letters-festival.png',
 ]
 
 self.addEventListener('install', (event) => {

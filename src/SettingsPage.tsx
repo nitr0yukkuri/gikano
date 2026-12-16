@@ -20,8 +20,11 @@ export function SettingsPage({ preferences, onChange, onChat, playerName = '', o
         </div>}
       </section>
       <section className="settings-group"><h2>サウンド</h2>
-        <div className="setting-row"><div className="setting-label"><Volume2 /><div><strong>キャラクターの声</strong><p>Rust の台詞を読み上げます。BGM は準備中です</p></div></div>
+        <div className="setting-row"><div className="setting-label"><Volume2 /><div><strong>キャラクターの声</strong><p>会話や物語、手紙の台詞を読み上げます</p></div></div>
           <button type="button" className={`switch ${preferences.voice ? 'is-on' : ''}`} role="switch" aria-checked={preferences.voice} aria-label="キャラクターの声" onClick={() => onChange({ ...preferences, voice: !preferences.voice })}><span /></button>
+        </div>
+        <div className="setting-row"><div className="setting-label"><Sparkles /><div><strong>操作音</strong><p>ボタンを押すと小さな音が鳴ります</p></div></div>
+          <button type="button" className={`switch ${preferences.effects ? 'is-on' : ''}`} role="switch" aria-checked={preferences.effects} aria-label="操作音" onClick={() => onChange({ ...preferences, effects: !preferences.effects })}><span /></button>
         </div>
       </section>
       <section className="settings-group"><h2>表示</h2>

@@ -84,7 +84,7 @@ export function characterChatMiddleware(apiKey, request = fetch, { deployment = 
         text: protectsKey ? message.content.replaceAll(apiKey, '[APIキーを伏せました]') : message.content,
       }))
       // Name, remembered notes and the last character talked to: data, like the conversation.
-      const context = readPlayerContext(payload?.context, profiles, protectsKey ? apiKey : null)
+      const context = readPlayerContext(payload?.context, profiles, protectsKey ? apiKey : null, characterId)
       const providerResponse = await requestCharacterReply({ apiKey, request, profile, affinity, conversation, context })
       if (providerResponse.error) return reply(502, { error: providerResponse.error })
       const { result } = providerResponse

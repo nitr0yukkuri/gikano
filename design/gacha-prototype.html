@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>技女 出会いガチャ UIモック</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; color: #35252a; background: #fbfaf9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #8d344a; outline-offset: 3px; }
+    .demo-bar { position: sticky; z-index: 20; top: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 18px; background: #4d2132; color: #fff; font-size: 11px; }
+    .demo-bar strong { margin-right: auto; }
+    .demo-bar button { border: 1px solid #e5a9bb; border-radius: 999px; padding: 5px 10px; background: transparent; color: #fff; font-size: 11px; }
+    .demo-bar button[aria-pressed="true"] { background: #ffe8ee; color: #5b2638; }
+    .app { display: flex; min-height: calc(100dvh - 42px); }
+    .sidebar { flex: 0 0 204px; padding: 30px 17px; border-right: 1px solid #e9e2df; background: white; }
+    .brand { display: block; width: 100%; padding-bottom: 22px; border-bottom: 1px solid #e9e1df; }
+    .brand img { display: block; width: 150px; max-width: 100%; margin: auto; }
+    .nav { display: grid; gap: 8px; margin-top: 27px; }
+    .nav a { display: flex; align-items: center; gap: 13px; min-height: 46px; padding: 12px 15px; border-radius: 8px; color: #514148; font-size: 14px; font-weight: 700; text-decoration: none; }
+    .nav a.active { background: #a6535f; color: white; }
+    .nav b, .mobile-nav b { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: #f3d989; color: #6d3e19; font-size: 10px; }
+    main { width: 100%; min-width: 0; }
+    .content { max-width: 1200px; margin: auto; padding: 56px clamp(24px,5vw,76px) 72px; }
+    .eyebrow { margin: 0 0 9px; color: #a6535f; font-size: 11px; font-weight: 800; letter-spacing: .16em; }
+    .heading { display: flex; justify-content: space-between; align-items: start; gap: 22px; }
+    h1 { margin: 0 0 8px; font-size: clamp(26px,3vw,36px); }
+    .sub { margin: 0; color: #756269; font-size: 13px; line-height: 1.7; }
+    .ticket { display: inline-flex; align-items: center; gap: 9px; flex: none; padding: 11px 16px; border: 1px solid #edced5; border-radius: 999px; background: #fff; color: #6d394a; font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .ticket strong { font-size: 18px; }
+    .hero { position: relative; display: grid; grid-template-columns: minmax(280px, .98fr) minmax(290px, 1fr); min-height: 360px; overflow: hidden; margin-top: 30px; border: 1px solid #ebdce0; border-radius: 18px; background: linear-gradient(125deg,#fffaf9 0%,#fbeaf0 60%,#f5dce6 100%); box-shadow: 0 14px 40px #7c33420d; }
+    .hero-copy { z-index: 2; display: flex; flex-direction: column; align-items: start; padding: 41px 38px 36px; }
+    .hero-kicker { display: inline-block; padding: 6px 12px; border-radius: 999px; background: #f6dce4; color: #903e57; font-size: 11px; font-weight: 800; }
+    .hero h2 { margin: 23px 0 10px; color: #572c3c; font-size: clamp(28px,3vw,40px); line-height: 1.35; }
+    .hero p { max-width: 29em; margin: 0; color: #715760; font-size: 13px; line-height: 1.8; }
+    .draw { min-width: 230px; min-height: 52px; margin-top: auto; border: 0; border-radius: 9px; padding: 13px 24px; background: #a6535f; box-shadow: 0 8px 18px #a6535f3b; color: white; font-size: 15px; font-weight: 800; }
+    .draw:hover:not(:disabled) { background: #813a4c; }
+    .draw:disabled { background: #c6a9af; box-shadow: none; cursor: not-allowed; }
+    .draw-note { margin-top: 8px !important; font-size: 11px !important; }
+    .hero-art { position: relative; min-height: 360px; overflow: hidden; background: radial-gradient(circle at 58% 43%,#fff6fc 0%,#efc9d8 56%,#d6a8ba 100%); }
+    .hero-art::before, .hero-art::after { position: absolute; z-index: 1; content: ''; width: 200px; height: 200px; border: 1px solid #fff9; border-radius: 50%; }
+    .hero-art::before { top: 23px; left: 20px; }
+    .hero-art::after { right: 12px; bottom: -60px; width: 280px; height: 280px; }
+    .hero-art img { position: absolute; bottom: -100px; height: 450px; width: auto; filter: brightness(.25) drop-shadow(0 10px 17px #61283d69); transition: transform .3s ease; }
+    .hero-art img:first-child { left: -12px; transform: rotate(-8deg); }
+    .hero-art img:last-child { right: -28px; transform: rotate(8deg); }
+    .hero-art span { position: absolute; z-index: 2; top: 44px; right: 34px; color: #fff; font-size: 58px; font-weight: 800; text-shadow: 0 3px 20px #7f345c80; }
+    .below { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; margin-top: 20px; }
+    .info { padding: 22px 25px; border: 1px solid #ede1e0; border-radius: 12px; background: #fff; }
+    .info h3 { margin: 0 0 12px; font-size: 15px; }
+    .info p { margin: 0; color: #756269; font-size: 12px; line-height: 1.7; }
+    .rate { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+    .rate span { display: inline-flex; gap: 12px; align-items: center; border: 1px solid #f1dee2; border-radius: 8px; padding: 8px 12px; background: #fff9fa; color: #67414d; font-size: 12px; }
+    .rate strong { color: #963f58; }
+    .progress { width: 100%; height: 8px; overflow: hidden; margin: 13px 0 8px; border-radius: 99px; background: #f0e4e5; }
+    .progress i { display: block; width: 33%; height: 100%; border-radius: inherit; background: #b7687b; }
+    .collection { margin-top: 38px; }
+    .section-head { display: flex; justify-content: space-between; align-items: end; gap: 10px; margin-bottom: 17px; }
+    .section-head h2 { margin: 0; font-size: 20px; }
+    .section-head span { color: #8a6872; font-size: 12px; }
+    .cards { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
+    .card { overflow: hidden; border: 1px solid #e9e1df; border-radius: 10px; background: white; }
+    .portrait { position: relative; height: 188px; overflow: hidden; background: #eee9e7; }
+    .portrait img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+    .card.locked .portrait img { filter: grayscale(1) brightness(.75); }
+    .card.secret .portrait img { object-fit: contain; filter: brightness(0) opacity(.65); }
+    .tag { position: absolute; right: 8px; top: 8px; border-radius: 999px; padding: 5px 9px; background: #fffdfcee; color: #8c4054; font-size: 10px; font-weight: 800; }
+    .card.secret .tag { color: #62576c; }
+    .card-body { min-height: 81px; padding: 12px; }
+    .card-body strong { font-size: 16px; }
+    .card-body p { margin: 6px 0 0; color: #78656a; font-size: 11px; line-height: 1.5; }
+    .mobile-nav { display: none; }
+    .overlay { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; padding: 18px; background: #21151ebd; }
+    .overlay[hidden] { display: none; }
+    .result { width: min(440px,100%); overflow: hidden; border-radius: 18px; background: #fffdfc; box-shadow: 0 25px 70px #0005; text-align: center; }
+    .result-art { height: 265px; overflow: hidden; background: radial-gradient(circle,#fff7dc,#eecbdf); }
+    .result-art img { width: 100%; height: 100%; object-fit: contain; object-position: center 14%; }
+    .result-copy { padding: 23px 25px 25px; }
+    .result-copy .eyebrow { margin-bottom: 4px; }
+    .result-copy h2 { margin: 0 0 8px; font-size: 26px; }
+    .result-copy p:not(.eyebrow) { margin: 0 0 19px; color: #725c63; font-size: 12px; line-height: 1.7; }
+    .result-copy button { display: block; width: 100%; min-height: 45px; border: 0; border-radius: 7px; background: #a6535f; color: #fff; font-weight: 700; }
+    .result-copy button.secondary { margin-top: 7px; background: transparent; color: #855062; }
+    @media (max-width: 1000px) { .cards { grid-template-columns: repeat(2,minmax(0,1fr)); } .below { grid-template-columns: 1fr; } }
+    @media (max-width: 840px) {
+      .sidebar { display: none; }
+      .app { min-height: calc(100dvh - 42px); padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+      .content { padding: 34px 18px 40px; }
+      .heading { display: block; }
+      .ticket { margin-top: 17px; }
+      .hero { display: flex; flex-direction: column-reverse; margin-top: 21px; }
+      .hero-art { min-height: 205px; max-height: 205px; }
+      .hero-art img { bottom: -110px; height: 330px; }
+      .hero-copy { padding: 22px 20px 21px; }
+      .hero h2 { margin: 13px 0 6px; font-size: 25px; }
+      .draw { width: 100%; margin-top: 19px; }
+      .mobile-nav { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; display: flex; height: calc(68px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid #eee5e3; background: white; }
+      .mobile-nav a { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #674e56; font-size: 10px; text-decoration: none; }
+      .mobile-nav a.active { background: #fbf2f1; color: #9c4c59; }
+      .mobile-nav b { position: absolute; margin-left: 33px; margin-top: -28px; }
+      .mobile-nav a span:first-child { font-size: 19px; }
+      .cards { gap: 10px; }
+      .portrait { height: 160px; }
+    }
+    @media (max-width: 360px) { .portrait { height: 135px; } .hero-art img { height: 305px; } .demo-bar { padding: 7px 9px; } }
+  </style>
+</head>
+<body>
+  <div class="demo-bar"><strong>UIモック：実際の保存・抽選は行いません</strong><span>状態：</span><button type="button" data-state="ready" aria-pressed="true">引ける</button><button type="button" data-state="empty" aria-pressed="false">チケットなし</button><button type="button" data-state="complete" aria-pressed="false">コンプリート</button></div>
+  <div class="app">
+    <aside class="sidebar" aria-label="メインナビゲーション">
+      <a class="brand" href="#"><img src="../public/logo-sidebar-transparent.png" alt="技女 GIKANO"></a>
+      <nav class="nav"><a href="#">◌　会話</a><a href="#">♙　キャラ</a><a class="active" href="#">✦　ガチャ <b class="ticket-badge">1</b></a><a href="#">⚙　設定</a></nav>
+    </aside>
+    <main>
+      <div class="content">
+        <div class="heading"><div><p class="eyebrow">ENCOUNTER</p><h1>出会いガチャ</h1><p class="sub">技術から生まれた、まだ会っていない彼女に会おう。</p></div><div class="ticket">✦ 出会いチケット <strong id="ticket-count">1</strong> 枚</div></div>
+        <section class="hero" aria-label="ガチャを引く"><div class="hero-copy"><span class="hero-kicker" id="hero-kicker">無料・1回につきチケット1枚</span><h2 id="hero-title">次の出会いが、<br>待っている。</h2><p id="hero-description">誰と出会うかは、引いてからのお楽しみ。まだ会っていない子が必ず来ます。</p><button class="draw" id="draw-button" type="button">1回引く</button><p class="draw-note" id="draw-note">出会いチケットを1枚使います</p></div><div class="hero-art" aria-hidden="true"><img src="../public/characters/javascript-cutout.png" alt=""><img src="../public/characters/c-cutout.png" alt=""><span>?</span></div></section>
+        <div class="below"><section class="info"><h3>今回の出会い確率</h3><div class="rate" id="rates"><span>JavaScript <strong>50%</strong></span><span>C <strong>50%</strong></span></div><p style="margin-top:10px">加入していない通常キャラから、同じ確率で1人が選ばれます。重複はありません。</p></section><section class="info"><h3>次のチケット</h3><p id="progress-label">クイズに異なる問題で3問正解すると獲得できます。あと2問。</p><div class="progress"><i id="progress-fill"></i></div><p>好感度の1日上限に関係なく進みます。</p></section></div>
+        <section class="collection"><div class="section-head"><h2>集めたキャラ</h2><span id="collection-count">1 / 3 人と出会った</span></div><div class="cards">
+          <article class="card"><div class="portrait"><img src="../public/characters/rust.png" alt="Rust"><span class="tag">加入済み</span></div><div class="card-body"><strong>Rust</strong><p>最初に選んだ子</p></div></article>
+          <article class="card locked" id="js-card"><div class="portrait"><img src="../public/characters/javascript.png" alt="JavaScript"><span class="tag">未加入</span></div><div class="card-body"><strong>JavaScript</strong><p>ガチャで出会う</p></div></article>
+          <article class="card locked" id="c-card"><div class="portrait"><img src="../public/characters/c.png" alt="C"><span class="tag">未加入</span></div><div class="card-body"><strong>C</strong><p>ガチャで出会う</p></div></article>
+          <article class="card secret"><div class="portrait"><img src="../public/characters/assembly-cutout.png" alt=""><span class="tag">まだ眠っている</span></div><div class="card-body"><strong>???</strong><p>思い出2つ、またはクイズ8問で解放</p></div></article>
+        </div></section>
+      </div>
+    </main>
+  </div>
+  <nav class="mobile-nav" aria-label="画面を切り替える"><a href="#"><span>◌</span>会話</a><a href="#"><span>♙</span>キャラ</a><a class="active" href="#"><span>✦</span>ガチャ<b class="ticket-badge">1</b></a><a href="#"><span>⚙</span>設定</a></nav>
+  <div class="overlay" id="result-overlay" hidden><div class="result" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="result-art"><img src="../public/characters/javascript.png" alt="JavaScript"></div><div class="result-copy"><p class="eyebrow">新しい出会い！</p><h2 id="result-title">JavaScript と出会った</h2><p>好奇心旺盛で、思い立ったらすぐ行動。<br>今日からこの子とも話せます。</p><button type="button" id="talk-button">この子と話す</button><button type="button" class="secondary" id="later-button">あとで</button></div></div></div>
+  <script>
+    const $ = selector => document.querySelector(selector)
+    const modes = document.querySelectorAll('[data-state]')
+    const overlay = $('#result-overlay')
+    let mode = 'ready'
+    function render(next) {
+      mode = next
+      modes.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.state === mode)))
+      const complete = mode === 'complete'
+      $('#ticket-count').textContent = mode === 'ready' ? '1' : '0'
+      document.querySelectorAll('.ticket-badge').forEach(el => { el.hidden = mode !== 'ready' })
+      $('#draw-button').hidden = complete
+      $('#draw-button').disabled = mode !== 'ready'
+      $('#draw-note').textContent = complete ? 'Assemblyとは特別な条件で出会えます' : mode === 'ready' ? '出会いチケットを1枚使います' : 'クイズに正解して次のチケットを手に入れよう'
+      $('#hero-kicker').textContent = complete ? '通常キャラ 3 / 3 人' : mode === 'ready' ? '無料・1回につきチケット1枚' : 'チケット獲得まで、あと2問'
+      $('#hero-title').innerHTML = complete ? '通常キャラが、<br>そろいました。' : mode === 'ready' ? '次の出会いが、<br>待っている。' : '次のチケットを、<br>手に入れよう。'
+      $('#hero-description').textContent = complete ? '3人との会話を楽しみながら、まだ眠っている彼女との出会いも目指そう。' : mode === 'ready' ? '誰と出会うかは、引いてからのお楽しみ。まだ会っていない子が必ず来ます。' : '加入済みの子のクイズに、異なる問題で3問正解するとチケットが届きます。'
+      $('#rates').innerHTML = complete ? '<span>通常キャラは全員加入済み</span>' : mode === 'ready' ? '<span>JavaScript <strong>50%</strong></span><span>C <strong>50%</strong></span>' : '<span>C <strong>100%</strong></span>'
+      $('#progress-label').textContent = complete ? 'チケット報酬は受け取り済みです。' : 'クイズに異なる問題で3問正解すると獲得できます。あと2問。'
+      $('#progress-fill').style.width = complete ? '100%' : '33%'
+      $('#collection-count').textContent = complete ? '3 / 3 人と出会った' : mode === 'ready' ? '1 / 3 人と出会った' : '2 / 3 人と出会った'
+      for (const [selector, owned] of [['#js-card', mode !== 'ready'], ['#c-card', complete]]) {
+        const card = $(selector)
+        card.classList.toggle('locked', !owned)
+        card.querySelector('.tag').textContent = owned ? '加入済み' : '未加入'
+        card.querySelector('.card-body p').textContent = owned ? '会話できる' : 'ガチャで出会う'
+      }
+    }
+    modes.forEach(button => button.addEventListener('click', () => render(button.dataset.state)))
+    $('#draw-button').addEventListener('click', () => { render('empty'); overlay.hidden = false; $('#talk-button').focus() })
+    function closeResult() { overlay.hidden = true; $('#draw-button').focus() }
+    $('#talk-button').addEventListener('click', closeResult)
+    $('#later-button').addEventListener('click', closeResult)
+    overlay.addEventListener('click', event => { if (event.target === overlay) closeResult() })
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && !overlay.hidden) closeResult() })
+    render('ready')
+  </script>
+</body>
+</html>
