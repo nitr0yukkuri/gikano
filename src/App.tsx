@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { House, MessageCircle, Settings2, Sparkles, UserRound } from 'lucide-react'
 import { AlbumPage, HomePage, StoryPage } from './StoryPages'
 import { ending, episodes, relationship } from './story'
+import { playClick } from './voice/voice-player'
 import { characters, type CharacterId } from './characters'
 import { useDialogueReveal, useSystemReducedMotion } from './use-dialogue-reveal'
 
@@ -282,7 +283,7 @@ function App() {
     <NavButton current={page} page="settings" onClick={navigate} icon={<Settings2 />} label="設定" />
   </>
   return (
-    <div className={`app ${page === 'gacha' ? 'app--gacha' : ''} ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`} data-time={slot}>
+    <div onClickCapture={event => { if (preferences.effects && (event.target as Element).closest('button')) playClick() }} className={`app ${page === 'gacha' ? 'app--gacha' : ''} ${preferences.textSize === 'large' ? 'text-large' : ''} ${preferences.reduceMotion ? 'reduce-motion' : ''}`} data-time={slot}>
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
       <a className="skip-link" href="#main-content">本文へ移動</a>
       {hasStorageErrors && <div className="storage-warning" role="alert">{hasStorageConflict ? '保存内容が変更されたか確認できないため、上書きを停止しました。別タブを確認し、未保存の内容をコピーしてから再読み込みしてください。' : '会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。'}<button type="button" onClick={retryStorage}>保存を再試行</button></div>}

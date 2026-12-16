@@ -29,7 +29,7 @@ export function createStorageStore() {
 }
 export type StorageStore = ReturnType<typeof createStorageStore>
 
-export const defaultPreferences: Preferences = { textSize: 'standard', reduceMotion: false, voice: true, outfits: {} }
+export const defaultPreferences: Preferences = { textSize: 'standard', reduceMotion: false, voice: true, effects: false, outfits: {} }
 export const initialAffinity = affinityPolicy.initial
 const initialConversations = (): Conversations => Object.fromEntries(
   characters.map((character) => [character.id, [{ role: 'character', text: character.greeting }]]),
@@ -44,6 +44,7 @@ export function readPreferences(store: StorageStore): Preferences {
         textSize: record.textSize === 'large' ? 'large' : 'standard',
         reduceMotion: record.reduceMotion === true,
         voice: record.voice !== false,
+        effects: record.effects === true,
         outfits: Object.fromEntries(characters.flatMap(({ id }) => {
           const outfit = (record.outfits as Partial<Record<CharacterId, unknown>> | null)?.[id]
           return outfit === 'yukata' || (id === 'rust' && outfit === 'knit') ? [[id, outfit]] : []

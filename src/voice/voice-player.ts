@@ -103,3 +103,23 @@ export class VoicePlayer {
 }
 
 export const voicePlayer = new VoicePlayer()
+
+let effectsContext: AudioContext | undefined
+
+export function playClick() {
+  const Context = audioContextClass()
+  if (!Context) return
+  try {
+    const ctx = effectsContext ??= new Context()
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    const tone = ctx.createOscillator()
+    const envelope = ctx.createGain()
+    const now = ctx.currentTime
+    tone.frequency.value = 880
+    envelope.gain.setValueAtTime(.035, now)
+    envelope.gain.exponentialRampToValueAtTime(.0001, now + .1)
+    tone.connect(envelope).connect(ctx.destination)
+    tone.start(now)
+    tone.stop(now + .11)
+  } catch { /* Audio may be disabled in this browser. */ }
+}
