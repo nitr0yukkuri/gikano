@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { ArrowLeft, BookOpen, CalendarDays, Camera, ChevronRight, Heart, LockKeyhole, Mail, MessageCircle, Puzzle, Shirt, Volume2 } from 'lucide-react'
 import { CharacterStage, type StageAvatarProps } from './CharacterStage'
+import { Silhouette } from './Silhouette'
 import { characters, type Character, type CharacterId } from './characters'
 import type { TimeSlot } from './greetings'
 import { milestonesFor, type Memories } from './memories'
@@ -70,7 +71,7 @@ export function HomePage({ active, avatar, affinity, rustAffinity, rustOwned, st
         else if (result) onPage('album')
         else onStory(index)
       }}>
-        <Scene index={Math.min(index, episodes.length - 1)} />
+        {rustOwned ? <Scene index={Math.min(index, episodes.length - 1)} /> : <span className="story-art story-art--locked"><Silhouette id="rust" /></span>}
         <span className="chapter-ribbon"><BookOpen size={15} /> Rust 編　{result ? '読了' : chapter(index)}</span>
         <span className="chapter-description">
           <strong>{result ? (result === '恋人' ? 'ふたりの「また明日」' : '窓際の親友') : next.title}</strong>

@@ -144,7 +144,7 @@ function App() {
     quizSolved: Object.fromEntries(characters.map((character) => [character.id, quiz.progress[character.id].solved.length])),
     hiddenConversation: conversations[HIDDEN_CHARACTER],
   })
-  const hidden = characters.filter((character) => unlocks.isLocked(character.id)).map((character) => character.id)
+  const hidden = characters.filter(({ id }) => unlocks.isLocked(id) || !roster.isOwned(id)).map(({ id }) => id)
   const starterMode = roster.status === 'ready' && !roster.roster?.starterId
   const [letterSender, setLetterSender] = useState<CharacterId | null>(null)
   const [archived, setArchived] = useState<Letter | null>(null)

@@ -5,6 +5,7 @@ import { availableLetters, FESTIVAL_GOALS, QUIZ_TICKET_GOAL, unownedCharacters, 
 import { afterSchool, summerFestival } from './letters'
 import { voicePlayer } from './voice/voice-player'
 import { UNLOCK_HINT } from './unlocks'
+import { Silhouette } from './Silhouette'
 import './letters.css'
 
 type Props = {
@@ -85,7 +86,7 @@ export function GachaPage({ roster, busy, error, quizSolved, assemblyLocked, ini
         {senders.map(id => <button key={id} className={`letter-choice sender-${id}`} disabled={busy}
           aria-pressed={selected === id} aria-label={nameOf(id) + 'の手紙　' + (festival ? summerFestival : afterSchool)[id].hint}
           onClick={() => setChoice(id)}>
-          <span className="portrait" />
+          {festival ? <span className="portrait" /> : <Silhouette id={id} />}
           <span className="mail-piece">
             <Envelope id={id} festival={festival} />
             {selected === id && <span className="letter-check"><Check strokeWidth={3} /></span>}

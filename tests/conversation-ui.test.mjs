@@ -787,6 +787,29 @@ test('no greeting interrupts a conversation that just happened, and sending mark
   assert.ok(Date.now() - Date.parse(JSON.parse(localStorage.getItem('gikano.visits.v1')).rust.talkedAt) < 60_000)
 })
 
+test('unowned characters stay silhouetted until acquired, including the highlighted starter', async () => {
+  const { CharacterPage } = await vite.ssrLoadModule('/src/CharacterPages.tsx')
+  let opened
+  const cards = (owned, starterMode = false) => React.createElement(CharacterPage, {
+    selectedId: 'rust', starterMode,
+    isLocked: id => !owned.includes(id),
+    isSecretLocked: id => id === 'assembly',
+    onLocked: id => { opened = id },
+  })
+  const view = render(cards([], true))
+  assert.equal(view.container.querySelectorAll('.card-visual .silhouette').length, 4)
+  assert.equal(view.container.querySelectorAll('.card-visual img').length, 0)
+  view.rerender(cards(['rust']))
+  const locked = screen.getByRole('button', { name: 'JavaScript 未加入・手紙を開く' })
+  assert.ok(locked.querySelector('.silhouette'))
+  assert.equal(locked.querySelector('img'), null)
+  fireEvent.click(locked)
+  assert.equal(opened, 'javascript')
+  view.rerender(cards(['rust', 'javascript']))
+  assert.ok(screen.getByRole('button', { name: /JavaScript/ }).querySelector('img'))
+  assert.equal(view.container.querySelectorAll('.card-visual .silhouette').length, 2)
+})
+
 test('Assembly sleeps as a silhouette until two memories with someone else, then wakes with a notice', async () => {
   localStorage.setItem('gikano.profile.v1', JSON.stringify({ name: 'ゆう' }))
   localStorage.setItem('gikano.character.v1', 'assembly')

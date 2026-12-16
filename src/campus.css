@@ -61,6 +61,8 @@
 .chapter-preview { position:relative; padding:0; overflow:hidden; border-radius:18px; border:1px solid #ce9466; text-align:left; background:#fff; box-shadow:0 10px 25px #81314d26; }
 .story-art { display:block; width:100%; aspect-ratio:1.5; background: url('/scene/rust-story.png') calc(var(--col)*100%) calc(var(--row)*50%) / 200% 300% no-repeat; }
 .chapter-preview .story-art { transition:transform .4s; }
+.story-art--locked { position:relative; background:none; }
+.story-art--locked .silhouette { position:absolute; inset:0; }
 .chapter-preview:hover .story-art { transform:scale(1.04); }
 .chapter-ribbon,.chapter-description { position:absolute; left:0; color:white; }
 .chapter-ribbon { display:flex; align-items:center; gap:6px; top:12px; border-radius:0 16px 16px 0; border:1px solid #eeca92; border-left:none; background:#8b2349ee; padding:6px 14px; font-size:12px; font-weight:700; }
@@ -126,6 +128,7 @@
   .story-view header span { display:none; }
 }
 @media(max-width:680px) {
+  .character-card:not(.character-card--locked) .card-visual::after { padding-left:6px; font-size:clamp(7px,2.2vw,10px); letter-spacing:.1em; }
   .campus { display:block; }
   .campus-view { min-height:0; height:clamp(410px,57dvh,630px); }
   .campus:has(.next-promise) .campus-view { height:clamp(375px,47dvh,560px); }

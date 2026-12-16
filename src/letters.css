@@ -7,6 +7,25 @@
 .letter-page, .letter-album, .letter-reader { --serif: 'Hiragino Mincho ProN','Yu Mincho',serif; color: #5f1533; }
 .letter-page { position: relative; overflow: hidden; isolation: isolate; background: #562631; }
 .letter-page::before { content: ''; position: absolute; inset: -35px; z-index: -1; background: var(--art) center / cover; filter: blur(22px); }
+.letter-page.school {
+  background: linear-gradient(#fff2e0, #ffdcce 38%, #be6f78 72%, #542039);
+}
+.letter-page.school::before { background: url('/scene/javascript.webp') center / cover; opacity: .4; filter: blur(5px); }
+.letter-page.school .letter-choice {
+  background: radial-gradient(ellipse 50% 45% at 50% 43%, #fff4d7, #ffdaac99 58%, transparent);
+}
+.letter-choice .silhouette {
+  position: absolute;
+  inset: 16% 0 0;
+  height: auto;
+  background: none;
+  mask-image: linear-gradient(black 50%, transparent 82%);
+  filter: drop-shadow(0 0 12px #fff2bb);
+}
+.letter-choice .silhouette::before {
+  mask-size: min(100%, 65dvh) auto;
+}
+.letter-choice[aria-pressed=true] .silhouette { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 16px #ffcb6e); }
 .letter-stage { container-type: inline-size; position: relative; margin: auto; width: min(100%, 155dvh); height: max(560px, calc(100dvh - var(--mobile-nav-height, 0px))); isolation: isolate; }
 .senders-1 .letter-choice { max-width:min(100%,74dvh); margin:auto; height:100%; }
 .senders-1 .letter-choice .portrait { mask-image:linear-gradient(90deg,transparent,#000 12% 88%,transparent); }
@@ -118,6 +137,8 @@
   .letter-page.festival { background:linear-gradient(#ffdfeb 9%,#62365e 35%,#873759 55%,#4c203a 90%); }
   .letter-page::before { display:none; }
   .letter-choice .portrait { top:43%; }
+  .letter-choice .silhouette { top: max(157px, 22%); }
+  .senders-2 .letter-choice .silhouette::before { mask-size: 126% auto; }
   .senders-2 .letter-choice, .senders-3 .letter-choice { overflow:clip; overflow-clip-margin:0; }
   .letter-stage:is(.senders-2,.senders-3) .portrait { width:clamp(100%, 33dvh, 138%); left:50%; transform:translate(-50%,-44%); mask-image:linear-gradient(transparent,black 11%,black 85%,transparent); }
   .senders-3 .letter-choice .portrait { top:43%; }
