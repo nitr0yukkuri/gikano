@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { MessageCircle, Settings2, Sparkles, UserRound } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { House, MessageCircle, Settings2, Sparkles, UserRound } from 'lucide-react'
+import { AlbumPage, HomePage, StoryPage } from './StoryPages'
+import { ending, episodes, relationship } from './story'
 import { characters, type CharacterId } from './characters'
 import { useDialogueReveal, useSystemReducedMotion } from './use-dialogue-reveal'
 
@@ -21,11 +23,13 @@ import { UnlockNotice } from './UnlockNotice'
 import { GachaPage, GachaResult } from './GachaPage'
 import { useRoster } from './use-roster'
 import { availableLetters, BASE_CHARACTERS, isBaseCharacter, type Letter } from './roster'
-import { lastPartner, JEALOUS_WITHIN_MS } from './greetings'
+import { greetingLine, lastPartner, JEALOUS_WITHIN_MS } from './greetings'
 import { HIDDEN_CHARACTER } from './unlocks'
 
 function App() {
   const [page, setPage] = useState<Page>('chat')
+  const [chapter, setChapter] = useState({ index: 0, replay: false })
+  const [openAlbum, setOpenAlbum] = useState(false)
   const [storage] = useState(createStorageStore)
   const [activeId, setActiveId] = useState<CharacterId>(() => readActiveCharacter(storage))
   const [selectedId, setSelectedId] = useState<CharacterId>(() => readActiveCharacter(storage))
@@ -53,14 +57,23 @@ function App() {
     onError: (id) => avatarEvents.current.onError?.(id),
     getContext: (id) => contextFor.current(id),
   })
-  const { conversations, announcement } = conversation
+  const { conversations, announcement, story } = conversation
   const activeMessages = conversations[activeId]
-  const slot = useTimeSlot()
+  const { slot, day } = useTimeSlot()
+  const result = ending(story)
+  const reminder = conversation.storyDay && conversation.storyDay < day ? episodes[story.length - 1]?.reminder : undefined
+  const welcome = useMemo(() => {
+    if (activeId === 'rust' && reminder) return reminder
+    if (activeId === 'rust' && result) {
+      return result === '恋人' ? 'おかえり。……今日も、手をつないで帰っていい？' : '次に交換する本、選んでおいたわ。窓際の席、空けてあるから。'
+    }
+    return greetingLine(activeId, slot, { name: profile?.name })
+  }, [activeId, slot, profile?.name, result, reminder])
   const director = useAvatarDirector({
     active,
     voiceEnabled: preferences.voice,
     reveal,
-    greeting: activeMessages.length === 1 && activeMessages[0].role === 'character' ? activeMessages[0].text : null,
+    greeting: showTitle ? null : page === 'home' ? welcome : page === 'chat' && activeMessages.length === 1 && activeMessages[0].role === 'character' ? activeMessages[0].text : null,
     onChat: page === 'chat',
   })
   avatarEvents.current = director.events
@@ -115,7 +128,7 @@ function App() {
     reportStorage,
     affinities: conversation.affinities,
     activeId,
-    onChat: page === 'chat',
+    onChat: page === 'chat' && !quiz.current,
     busy: conversation.pending || reveal.isRevealing,
     reduceMotion: preferences.reduceMotion || systemReducedMotion,
     addEventMessage: conversation.addEventMessage,
@@ -136,7 +149,7 @@ function App() {
   const pending = record?.pendingReveal
   const reading = pending ? { id: pending, festival: record.festival.includes(pending) } : archived
   const badge = record ? availableLetters(record, quizSolved) : 0
-  const notice = unlocks.notice
+  const notice = unlocks.notice && page !== 'story'
   const blocked = showTitle || notice || Boolean(reading)
   const avatar = { binding: director.binding, reduceMotion: preferences.reduceMotion || systemReducedMotion, voiceError: director.voiceError }
   const hiddenUnsaved = characters.filter((character) => (page !== 'chat' || character.id !== activeId) && conversations[character.id].some((message) => message.pendingValidation))
@@ -169,8 +182,31 @@ function App() {
 
 
   function navigate(next: Page) {
+    setOpenAlbum(false)
     setLetterSender(null)
     setPage(next)
+  }
+
+  function visitRust(next: Page) {
+    if (!roster.isOwned('rust')) {
+      setOpenAlbum(false)
+      setLetterSender('rust')
+      setPage('gacha')
+      return
+    }
+    setActiveId('rust')
+    setSelectedId('rust')
+    setPage(next)
+  }
+
+  function startStory(index: number) {
+    if (!episodes[index] || index > story.length) return
+    if (index === story.length && (conversation.rustPending || conversation.affinities.rust < episodes[index].required)) {
+      visitRust('chat')
+      return
+    }
+    setChapter({ index, replay: index < story.length })
+    visitRust('story')
   }
 
   function leaveTitle(next: Page) {
@@ -194,7 +230,7 @@ function App() {
     const saved = await roster.chooseStarter(selectedId)
     if (saved) {
       setActiveId(selectedId)
-      setPage('chat')
+      setPage('home')
     }
   }
 
@@ -222,7 +258,7 @@ function App() {
     if (storageErrors.preferences && storageErrors.preferences !== 'ok') reportStorage('preferences', save(storage, 'gikano.preferences.v1', preferences))
     if (storageErrors.character && storageErrors.character !== 'ok') reportStorage('character', saveActiveCharacter(storage, activeId))
     if (storageErrors.conversations && storageErrors.conversations !== 'ok') reportStorage('conversations', saveConversations(storage, conversations))
-    if (storageErrors.affinities && storageErrors.affinities !== 'ok') reportStorage('affinities', save(storage, 'gikano.affinities.v1', conversation.affinities))
+    if (storageErrors.affinities && storageErrors.affinities !== 'ok') reportStorage('affinities', conversation.saveProgress())
     if (storageErrors.recollections && storageErrors.recollections !== 'ok') reportStorage('recollections', save(storage, 'gikano.recollections.v1', memoryNotes.recollections))
     if (storageErrors.visits && storageErrors.visits !== 'ok') reportStorage('visits', save(storage, 'gikano.visits.v1', greetings.visits))
     if (storageErrors.unlocks && storageErrors.unlocks !== 'ok') reportStorage('unlocks', save(storage, 'gikano.unlocks.v1', unlocks.unlocks))
@@ -234,6 +270,7 @@ function App() {
   if (roster.status === 'loading') return <div className="app-loading" role="status">技女を準備しています…</div>
 
   const navigation = <>
+    <NavButton current={page} page="home" onClick={navigate} icon={<House />} label="ホーム" />
     <NavButton current={page} page="chat" onClick={navigate} icon={<MessageCircle />} label="会話" />
     <NavButton current={page} page="characters" onClick={navigate} icon={<UserRound />} label="キャラ" />
     {!starterMode && <NavButton current={page} page="gacha" onClick={navigate} icon={<Sparkles />} label="ガチャ" badge={badge} />}
@@ -245,19 +282,32 @@ function App() {
       <a className="skip-link" href="#main-content">本文へ移動</a>
       {hasStorageErrors && <div className="storage-warning" role="alert">{hasStorageConflict ? '保存内容が変更されたか確認できないため、上書きを停止しました。別タブを確認し、未保存の内容をコピーしてから再読み込みしてください。' : '会話や設定を保存できません。ブラウザの保存設定や空き容量を確認してください。'}<button type="button" onClick={retryStorage}>保存を再試行</button></div>}
       <aside className="sidebar" aria-label="メインナビゲーション" inert={blocked || starterMode}>
-        <button className="brand" onClick={() => navigate('chat')} aria-label="技女 会話画面へ">
+        <button className="brand" onClick={() => navigate('home')} aria-label="技女 ホームへ">
           <img src="/logo-sidebar-transparent.png" alt="技女 GIKANO" />
         </button>
         <nav className="navigation" aria-label="画面を切り替える">{navigation}</nav>
       </aside>
       <main id="main-content" className={`main main--${page} ${hiddenUnsaved.length ? 'main--has-unsaved' : ''}`} inert={blocked}>
         {hiddenUnsaved.length > 0 && <div className="unsaved-global" role="status">{hiddenUnsaved.map((character) => character.name).join('・')}に未保存の発言があります。再読み込みすると消えます。<button type="button" onClick={() => { setActiveId(hiddenUnsaved[0].id); setSelectedId(hiddenUnsaved[0].id); setPage('chat') }}>会話を確認</button></div>}
-        {page === 'chat' && <ChatPage active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={avatar} onComposerFocus={director.setComposerFocus} memories={memoryState.memories[activeId]} memoryCard={memoryState.card?.characterId === activeId ? memoryState.card : null} quiz={quiz} />}
+        {page === 'home' && <HomePage
+          active={active} avatar={avatar} affinity={conversation.affinities[activeId]} rustAffinity={conversation.affinities.rust}
+          rustOwned={roster.isOwned('rust')} story={story} slot={slot} welcome={welcome} memories={memoryState.memories[activeId]}
+          solved={quiz.solvedCount}
+          onPage={navigate} onStory={startStory} onMeetRust={() => visitRust('home')}
+          onQuiz={() => { if (quiz.canStart) quiz.start(); setPage('chat') }}
+        />}
+        {page === 'story' && <StoryPage {...chapter} story={story} affinity={conversation.affinities.rust}
+          voice={preferences.voice && !blocked} onComplete={conversation.finishEpisode}
+          onLeave={() => navigate(chapter.replay ? 'album' : 'home')} onTalk={() => visitRust('chat')} />}
+        {page === 'album' && <AlbumPage story={story} memories={memoryState.memories}
+          owned={id => roster.isOwned(id) && !unlocks.isLocked(id)} onReplay={startStory}
+          onHome={() => navigate('home')} onLetters={() => { setOpenAlbum(true); setPage('gacha') }} />}
+        {page === 'chat' && <ChatPage relationshipLabel={relationship(activeId, conversation.affinities[activeId], story)} active={active} conversation={conversation} reveal={reveal} endRef={endRef} chatPinnedRef={chatPinnedRef} onChangeCharacter={() => { setSelectedId(activeId); setPage('characters') }} avatar={avatar} onComposerFocus={director.setComposerFocus} memories={memoryState.memories[activeId]} memoryCard={memoryState.card?.characterId === activeId ? memoryState.card : null} quiz={quiz} />}
         {page === 'characters' && <CharacterPage selectedId={selectedId} onSelect={setSelectedId} onProfile={() => { if (starterMode) void startWithSelected(); else setPage('profile') }} onLocked={(id) => { setPage('gacha'); setLetterSender(id) }} isLocked={(id) => !roster.isOwned(id)} isSecretLocked={unlocks.isLocked} starterMode={starterMode} busy={roster.busy} error={roster.error} />}
         {page === 'profile' && <ProfilePage selected={selected} affinity={conversation.affinities[selectedId]} memories={memoryState.memories[selectedId]} quizSolved={quiz.progress[selectedId].solved.length} recollection={memoryNotes.recollections[selectedId]?.text ?? ''} onForget={() => memoryNotes.forget(selectedId)} onBack={() => setPage('characters')} onStart={startConversation} />}
         {page === 'gacha' && <GachaPage
           roster={roster.roster} busy={roster.busy} error={roster.error} quizSolved={quizSolved}
-          assemblyLocked={unlocks.isLocked(HIDDEN_CHARACTER)} initialSender={letterSender} initialAlbum={false}
+          assemblyLocked={unlocks.isLocked(HIDDEN_CHARACTER)} initialSender={letterSender} initialAlbum={openAlbum}
           onOpen={(letter) => { void roster.open(letter) }} onRead={setArchived}
           onChat={startLetterQuiz}
           onCollection={() => setPage('characters')}
@@ -281,7 +331,7 @@ function App() {
         hidden={hidden}
         reduceMotion={preferences.reduceMotion || systemReducedMotion}
         onStart={(name) => { const first = profile === null; changePlayerName(name); if (first) leaveTitle('characters') }}
-        onContinue={() => leaveTitle('chat')}
+        onContinue={() => leaveTitle('home')}
         onChooseCharacter={() => leaveTitle('characters')}
       />}
     </div>
@@ -289,7 +339,7 @@ function App() {
 }
 
 function NavButton({ current, page, onClick, icon, label, badge }: { current: Page; page: Page; onClick: (page: Page) => void; icon: React.ReactNode; label: string; badge?: number }) {
-  const isActive = current === page || (current === 'profile' && page === 'characters')
+  const isActive = current === page || (page === 'home' && (current === 'album' || current === 'story')) || (current === 'profile' && page === 'characters')
   return <button className={`nav-item ${isActive ? 'is-active' : ''}`} aria-current={isActive ? 'page' : undefined} onClick={() => onClick(page)}>{icon}<span>{label}</span>{badge && badge > 0 ? <b className="nav-badge" aria-label={`開けられる手紙${badge}通`}>{badge}</b> : null}</button>
 }
 

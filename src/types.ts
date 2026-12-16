@@ -1,6 +1,6 @@
 import type { CharacterId } from './characters'
 
-export type Page = 'chat' | 'characters' | 'profile' | 'gacha' | 'settings'
+export type Page = 'home' | 'story' | 'album' | 'chat' | 'characters' | 'profile' | 'gacha' | 'settings'
 export type Message = { role: 'character' | 'user'; text: string; choices?: string[]; pendingValidation?: boolean; validated?: boolean; /** Title of the memory this line unlocked. */ event?: string; /** Quiz question id asked in this line. */ quiz?: string; /** Result of a quiz answer. */ quizResult?: 'correct' | 'wrong' }
 export type Conversations = Record<CharacterId, Message[]>
 export type Preferences = { textSize: 'standard' | 'large'; reduceMotion: boolean; voice: boolean; }

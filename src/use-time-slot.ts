@@ -1,12 +1,26 @@
 import { useEffect, useState } from 'react'
-import { timeSlot, type TimeSlot } from './greetings'
+import { timeSlot } from './greetings'
+import { localDay } from './quiz'
 
-/** Morning, day, evening or night, updated each minute. */
-export function useTimeSlot(): TimeSlot {
-  const [slot, setSlot] = useState(() => timeSlot())
+function schoolTime() {
+  const now = new Date()
+  return { slot: timeSlot(now), day: localDay(now) }
+}
+
+/** Refresh at a time-slot change or local midnight, including after sleep. */
+export function useTimeSlot() {
+  const [time, setTime] = useState(schoolTime)
   useEffect(() => {
-    const timer = window.setInterval(() => setSlot(timeSlot()), 60_000)
-    return () => window.clearInterval(timer)
+    function refresh() {
+      const next = schoolTime()
+      setTime(previous => previous.day === next.day && previous.slot === next.slot ? previous : next)
+    }
+    const timer = window.setInterval(refresh, 60_000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [])
-  return slot
+  return time
 }

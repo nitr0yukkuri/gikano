@@ -11,6 +11,7 @@ import { codeLines } from './quiz'
 
 type Props = {
   active: Character
+  relationshipLabel: string
   conversation: ReturnType<typeof useConversation>
   reveal: ReturnType<typeof useDialogueReveal>
   endRef: RefObject<HTMLDivElement | null>
@@ -23,7 +24,7 @@ type Props = {
   quiz?: ReturnType<typeof useQuiz>
 }
 
-export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus, memories, memoryCard, quiz }: Props) {
+export function ChatPage({ active, relationshipLabel, conversation, reveal, endRef, chatPinnedRef, onChangeCharacter, avatar, onComposerFocus, memories, memoryCard, quiz }: Props) {
   const activeId = active.id
   const { conversations, affinities, errors, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText } = conversation
   const hasUnvalidated = conversations[activeId].some((message) => message.pendingValidation)
@@ -41,7 +42,7 @@ export function ChatPage({ active, conversation, reveal, endRef, chatPinnedRef, 
   const firstCurrent = Math.max(0, lastUser)
   return (
     <div className={`conversation-layout conversation-layout--novel ${logOpen ? 'is-log-open' : ''} ${fullBody ? 'is-full-body' : ''}`} style={{ '--character-accent': active.accent } as CSSProperties}>
-      <CharacterStage character={active} fullBody={fullBody} affinity={affinities[activeId]} avatar={avatar} memories={memories} memoryCard={memoryCard} />
+      <CharacterStage relationshipLabel={relationshipLabel} character={active} fullBody={fullBody} affinity={affinities[activeId]} avatar={avatar} memories={memories} memoryCard={memoryCard} />
       <button type="button" className="framing-toggle" aria-controls="conversation-panel" aria-expanded={!fullBody} onClick={() => setFullBody(value => !value)}>
         {fullBody ? <MessageCircle size={16} aria-hidden="true" /> : <Scan size={16} aria-hidden="true" />}
         {fullBody ? '会話に戻る' : '全身を見る'}

@@ -12,7 +12,7 @@ const initialAffinity = affinityPolicy.initial
 
 export type StageAvatarProps = { binding: AvatarBinding; reduceMotion: boolean; voiceError: string }
 
-export function CharacterStage({ character, affinity, avatar, fullBody, memories = [], memoryCard = null }: { character: Character; affinity: number | null; avatar?: StageAvatarProps; fullBody: boolean; memories?: number[]; memoryCard?: MemoryCard | null }) {
+export function CharacterStage({ character, affinity, avatar, relationshipLabel, fullBody = false, memories = [], memoryCard = null }: { character: Character; affinity: number | null; avatar?: StageAvatarProps; relationshipLabel?: string; fullBody?: boolean; memories?: number[]; memoryCard?: MemoryCard | null }) {
   const value = affinity ?? initialAffinity
   const [canRotate, setCanRotate] = useState(false)
   const percentage = (value - affinityPolicy.min) / (affinityPolicy.max - affinityPolicy.min) * 100
@@ -28,7 +28,7 @@ export function CharacterStage({ character, affinity, avatar, fullBody, memories
         aria-valuenow={value}
         aria-valuetext={affinity === null ? `表示例 ${value} / ${affinityPolicy.max}` : `${value} / ${affinityPolicy.max}`}
       >
-        <div className="affinity-label"><span><Heart size={13} aria-hidden="true" /> 好感度</span>{affinity !== null && <span>{affinity}</span>}</div>
+        <div className="affinity-label"><span><Heart size={13} aria-hidden="true" /> {relationshipLabel ?? '好感度'}</span>{affinity !== null && <span>{affinity}</span>}</div>
         <div className="affinity-track" aria-hidden="true">
           <span style={{ width: `${percentage}%` }} />
           {milestonesFor(character.id).map((milestone) => <i key={milestone.at} className={memories.includes(milestone.at) ? 'is-unlocked' : undefined} style={{ left: `${(milestone.at - affinityPolicy.min) / (affinityPolicy.max - affinityPolicy.min) * 100}%` }} />)}

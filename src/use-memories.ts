@@ -42,7 +42,11 @@ export function useMemories({ storage, reportStorage, affinities, activeId, onCh
       const reached = newlyReached(character.id, affinities[character.id], memories[character.id])
       for (const milestone of reached) {
         unlocked.push({ characterId: character.id, milestone })
-        if (before && affinities[character.id] > before[character.id]) scenes.push({ characterId: character.id, milestone })
+        // A chapter has its own scene. Save the milestone in the album without
+        // playing a backlog of scenes over the next chat or quiz.
+        if (before && onChat && activeId === character.id && affinities[character.id] > before[character.id]) {
+          scenes.push({ characterId: character.id, milestone })
+        }
       }
     }
     if (!unlocked.length) return
@@ -54,9 +58,9 @@ export function useMemories({ storage, reportStorage, affinities, activeId, onCh
       return next
     })
     if (scenes.length) setQueue((current) => [...current, ...scenes])
-  }, [affinities, memories])
+  }, [affinities, memories, activeId, onChat])
 
-  const head = queue[0]
+  const head = queue.find(scene => scene.characterId === activeId)
   useEffect(() => {
     if (!head || !onChat || head.characterId !== activeId || busy) return
     const timer = window.setTimeout(() => {
@@ -65,7 +69,7 @@ export function useMemories({ storage, reportStorage, affinities, activeId, onCh
       setCard({ characterId: head.characterId, title: head.milestone.title, index, total: all.length })
       actions.current.addEventMessage(head.characterId, head.milestone.line, head.milestone.title)
       actions.current.playMemory(head.characterId, head.milestone.line, index)
-      setQueue((current) => current.slice(1))
+      setQueue((current) => current.filter(scene => scene !== head))
     }, reduceMotion ? 250 : 900)
     return () => window.clearTimeout(timer)
   }, [head, onChat, activeId, busy, reduceMotion])

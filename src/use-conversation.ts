@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { completeEpisode, readStory } from './story'
+import { localDay } from './quiz'
 import affinityPolicy from '../shared/affinity-policy.json'
 import chatLimits from '../shared/chat-limits.json'
 import { prepareChatHistory } from './chat-history'
@@ -29,7 +31,15 @@ export type ConversationEvents = {
 
 export function useConversation(activeId: CharacterId, active: Character, reveal: ReturnType<typeof useDialogueReveal>, chatPinnedRef: RefObject<boolean>, storage: StorageStore, reportStorage: (area: StorageArea, result: StorageResult) => void, events: ConversationEvents = {}) {
   const [conversations, setConversations] = useState<Conversations>(() => readConversations(storage))
-  const [affinities, setAffinities] = useState(() => readAffinities(storage))
+  // Commit the choice and its first-clear reward together, including on retry.
+  const [{ affinities, story, storyDay }, setProgress] = useState(() => ({
+    affinities: readAffinities(storage), ...readStory(storage.read('gikano.affinities.v1')),
+  }))
+  function finishEpisode(index: number, choice: number) {
+    const day = localDay()
+    setProgress(previous => completeEpisode(previous, index, choice, day))
+  }
+  const saveProgress = () => save(storage, 'gikano.affinities.v1', story.length ? { ...affinities, rustStory: story, rustStoryDay: storyDay } : affinities)
   const [drafts, setDrafts] = useState<Partial<Record<CharacterId, string>>>({})
   const [pendingByCharacter, setPendingByCharacter] = useState<Partial<Record<CharacterId, boolean>>>({})
   const [errors, setErrors] = useState<Partial<Record<CharacterId, string>>>({})
@@ -43,7 +53,7 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
   const latestMessage = conversations[activeId].at(-1)
   const showChoices = !conversations[activeId].some((message) => message.role === 'user')
   const choices = !pending && !(activeReveal && reveal.isRevealing) && latestMessage?.role === 'character'
-    ? showChoices ? active.openingChoices : filterChoices(latestMessage.choices)
+    ? showChoices && !latestMessage.choices ? active.openingChoices : filterChoices(latestMessage.choices)
     : []
 
   function setDraft(value: string) {
@@ -51,7 +61,7 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
   }
 
   useEffect(() => { reportStorage('conversations', saveConversations(storage, conversations)) }, [conversations, storage, reportStorage])
-  useEffect(() => { reportStorage('affinities', save(storage, 'gikano.affinities.v1', affinities)) }, [affinities, storage, reportStorage])
+  useEffect(() => { reportStorage('affinities', saveProgress()) }, [affinities, story, storyDay, storage, reportStorage])
 
   async function sendText(text: string, source: 'draft' | 'choice' | 'retry' = 'draft') {
     const characterId = activeId
@@ -116,7 +126,7 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
       setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'character', text: reply, choices: replyChoices }] }))
       const delta = result.affinityDelta
       if (typeof delta === 'number' && Number.isInteger(delta) && delta >= -affinityPolicy.maxDelta && delta <= affinityPolicy.maxDelta) {
-        setAffinities((previous) => ({ ...previous, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous[characterId] + delta)) }))
+        changeAffinity(characterId, delta)
       }
       if (activeIdRef.current === characterId) {
         events.onReply?.(characterId, {
@@ -153,7 +163,10 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
 
   /** Changes affinity within the allowed range (used by quiz rewards). */
   function changeAffinity(characterId: CharacterId, delta: number) {
-    setAffinities((previous) => ({ ...previous, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous[characterId] + delta)) }))
+    setProgress(previous => ({
+      ...previous,
+      affinities: { ...previous.affinities, [characterId]: Math.max(affinityPolicy.min, Math.min(affinityPolicy.max, previous.affinities[characterId] + delta)) },
+    }))
   }
 
   /** Adds a memory scene line from the character (it keeps the previous reply's choices). */
@@ -168,5 +181,5 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
     setConversations((previous) => ({ ...previous, [characterId]: [...previous[characterId], { role: 'character', text, event: title, validated: true, ...(carried?.length ? { choices: carried } : {}) }] }))
   }
 
-  return { conversations, affinities, errors, announcement, draft, pending, activeReveal, latestMessage, choices, setDraft, sendText, addEventMessage, addLocalLines, changeAffinity }
+  return { conversations, affinities, story, storyDay, finishEpisode, saveProgress, errors, announcement, draft, pending, rustPending: Boolean(pendingByCharacter.rust), activeReveal, latestMessage, choices, setDraft, sendText, addEventMessage, addLocalLines, changeAffinity }
 }
