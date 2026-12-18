@@ -69,3 +69,15 @@ export function expression(id: CharacterId, affinity: number, mood: Mood, peace:
     confused: mood === 'confused' ? 1 : 0,
   }
 }
+
+// The text reveal is paced with the voice. Use kana to refine the audio envelope.
+export function vowelWidth(char: string) {
+  const code = char.charCodeAt(0)
+  const kana = code >= 0x30a1 && code <= 0x30f6 ? String.fromCharCode(code - 96) : char
+  if (!kana) return 1
+  if ('いぃきぎしじちぢにひびぴみり'.includes(kana)) return 1.35
+  if ('えぇけげせぜてでねへべぺめれ'.includes(kana)) return 1.18
+  if ('うぅくぐすずつづぬふぶぷむゆゅる'.includes(kana)) return .6
+  if ('おぉこごそぞとどのほぼぽもよょろを'.includes(kana)) return .79
+  return 1
+}

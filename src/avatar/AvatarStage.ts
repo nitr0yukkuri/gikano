@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMExpression } from '@pixiv/three-vrm'
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, type VRMAnimation } from '@pixiv/three-vrm-animation'
 import affinityPolicy from '../../shared/affinity-policy.json'
-import { expression, type Mood } from './face'
+import { expression, vowelWidth, type Mood } from './face'
 import { attachFace, eyes, faceEffects, faceVertex, moveFace } from './face-render'
 import { chinTransform, createBook, peaceTransform, poseIdle, repairPortraitSkin } from './portrait'
 import type { AvatarConfig, CharacterId } from '../characters'
@@ -17,6 +17,7 @@ export type AvatarStageOptions = {
   /** True while the character is speaking (voice playing or line revealing). */
   isTalking: () => boolean
   /** 0..1 mouth opening for this frame. */
+  grapheme?: () => string
   mouthLevel: (time: number) => number
 }
 
@@ -375,6 +376,7 @@ export class AvatarStage {
     this.mouthShape.x = ease(this.mouthShape.x, face.puff)
     this.mouthShape.y = ease(this.mouthShape.y, face.round)
     this.mouthShape.z = ease(this.mouthShape.z, face.smirk)
+    this.mouthShape.w = ease(this.mouthShape.w, vowelWidth(this.options.grapheme?.() ?? ''))
     this.effects.x = ease(this.effects.x, face.tear)
     this.effects.y = ease(this.effects.y, face.heart)
     this.effects.z = ease(this.effects.z, face.glow)
@@ -473,7 +475,7 @@ export class AvatarStage {
   float roundness = uMouthShape.y;
   gikanoOpen = max(gikanoOpen, roundness * (1.0 - uGikanoTalking));
   float gikanoRx = ${mouth.radiusX.toFixed(6)} * (0.75 + 0.30 * gikanoOpen + 1.02 * grin + 0.55 * abs(uGikanoSmile));
-  gikanoRx *= (1.0 - 0.32 * roundness);
+  gikanoRx *= mix(1.0, uMouthShape.w, uGikanoTalking) * (1.0 - 0.32 * roundness);
   float gikanoRz = max(gikanoOpen * ${mouth.maxOpen.toFixed(6)}, 1e-5);
   float gikanoDz = gikanoMouthG.z - gikanoMouthC.z;
   float gikanoNx = (gikanoMouthG.x - gikanoMouthC.x) / gikanoRx;

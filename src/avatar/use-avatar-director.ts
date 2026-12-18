@@ -12,6 +12,7 @@ export type AvatarBinding = {
   attach: (characterId: CharacterId, stage: AvatarStage) => void
   detach: (stage: AvatarStage) => void
   isTalking: () => boolean
+  grapheme: () => string
   mouthLevel: (time: number) => number
   /** Petting at a point (CSS pixels within the stage). Returns whether it was on the head. */
   pet: (x: number, y: number, width: number, height: number) => boolean
@@ -85,6 +86,7 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
       return true
     },
     isTalking: () => voicePlayer.speaking || currentReveal() !== null,
+    grapheme: () => currentReveal()?.currentGrapheme ?? '',
     mouthLevel: (time) => {
       if (voicePlayer.speaking) return voicePlayer.level()
       return silentMouthLevel(currentReveal()?.currentGrapheme ?? '', time)

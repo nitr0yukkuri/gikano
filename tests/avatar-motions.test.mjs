@@ -163,3 +163,11 @@ test('affinity softens the resting face without masking a sad reply', async () =
   assert.equal(expression('javascript', 100, 'sad', 1, 0).heart, 0)
   assert.equal(expression('rust', 100, 'sad', 0, 0).tear, 1)
 })
+
+test('kana vowel shapes distinguish rounded and wide sounds, with an audio fallback', async () => {
+  const { vowelWidth } = await vite.ssrLoadModule('/src/avatar/face.ts')
+  assert.equal(vowelWidth('ク'), vowelWidth('く'))
+  assert.ok(vowelWidth('う') < vowelWidth('お'))
+  assert.ok(vowelWidth('い') > vowelWidth('え'))
+  for (const text of ['', '漢', 'A']) assert.equal(vowelWidth(text), 1)
+})
