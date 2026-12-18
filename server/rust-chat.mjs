@@ -97,6 +97,7 @@ export function characterChatMiddleware(apiKey, request = fetch, { deployment = 
       // Optional cues for the 3D character and voice; unknown values are dropped.
       const cues = {
         ...(avatarCues.gestures.includes(result.gesture) ? { gesture: result.gesture } : {}),
+        ...(avatarCues.expressions.includes(result.expression) ? { expression: result.expression } : {}),
         ...(avatarCues.emotions.includes(result.emotion) ? { emotion: result.emotion } : {}),
       }
       return reply(200, { text: result.text.trim(), affinityDelta, choices, ...cues })

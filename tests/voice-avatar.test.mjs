@@ -117,6 +117,13 @@ test('chat replies pass through known gestures and voice emotions, and drop unkn
   assert.deepEqual(unknown.body, { text: 'そう。', affinityDelta: 0, choices: [] })
 })
 
+test('a special facial expression is independent of the voice and unknown expressions fall back', async () => {
+  const reply = { text: 'えっへん。', affinityDelta: 1, choices: [], emotion: 'happy' }
+  const result = await chat({ ...reply, expression: 'proud' })
+  assert.deepEqual(result.body, { ...reply, expression: 'proud' })
+  for (const expression of ['auto', 'unknown']) assert.deepEqual((await chat({ ...reply, expression })).body, reply)
+})
+
 test('replies pick a motion from the AI gesture, or from the text and the affinity change', async () => {
   const { createServer } = await import('vite')
   const vite = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })

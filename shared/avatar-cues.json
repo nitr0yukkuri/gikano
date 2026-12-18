@@ -1,4 +1,5 @@
 {
   "gestures": ["talk", "explain", "emphasize", "ask", "nod", "happy", "shy", "pout", "sad", "surprised", "comfort", "think", "bow", "wave"],
-  "emotions": ["normal", "happy", "shy", "sulky", "sad", "surprised", "calm"]
+  "emotions": ["normal", "happy", "shy", "sulky", "sad", "surprised", "calm"],
+  "expressions": ["angry", "jealous", "confused", "proud", "love", "sleepy", "pleading"]
 }
