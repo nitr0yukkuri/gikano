@@ -125,3 +125,31 @@ test('portrait idles pose each character independently and retain the breathing 
   }
   assert.equal(poses.size, 4)
 })
+
+test('face data fits the loaded VRM face primitive and includes each baked channel', () => {
+  for (const { id, avatar } of characters) {
+    const model = gltfJson(avatar.model)
+    const prim = model.meshes[0].primitives.find(p => model.materials[p.material].name === avatar.mouth.material)
+    const data = readFileSync(publicFile('/models/' + id + '/face.bin'))
+    const count = model.accessors[prim.attributes.POSITION].count
+    assert.equal(data.readUInt32LE(), count)
+    assert.equal(data.length % 8, 4)
+    const channels = new Set()
+    for (let i = 4; i < data.length; i += 8) {
+      assert.ok(data.readUInt32LE(i) < count)
+      for (let j = 0; j < 4; j++) if (data[i + j + 4]) channels.add(j)
+    }
+    assert.deepEqual(channels, new Set(id === 'javascript' ? [1, 2, 3] : [0, 1, 2, 3]))
+  }
+})
+
+test('special expressions override the gesture and fall back to voice or gesture for older replies', async () => {
+  const { replyMood, expression } = await vite.ssrLoadModule('/src/avatar/face.ts')
+  const plan = planReply({ text: 'えっへん。', gesture: 'happy', emotion: 'shy', affinityDelta: 0 })
+  assert.equal(replyMood(plan, 'proud'), 'proud')
+  assert.equal(replyMood(plan, 'unknown'), 'shy')
+  assert.equal(replyMood({ ...plan, emotion: 'normal' }), 'happy')
+  assert.equal(expression('javascript', 'sad', 1, 0).wink, 0)
+  assert.equal(expression('assembly', 'jealous', 0, 0).glow, 1)
+  assert.ok(expression('c', 'angry', 0, 0).brow < 0)
+})

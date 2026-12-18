@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMExpression } from '@pixiv/three-vrm'
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, type VRMAnimation } from '@pixiv/three-vrm-animation'
+import { expression, type Mood } from './face'
+import { attachFace, eyes, faceEffects, faceVertex, moveFace } from './face-render'
 import { chinTransform, createBook, peaceTransform, poseIdle, repairPortraitSkin } from './portrait'
 import type { AvatarConfig, CharacterId } from '../characters'
 import { chooseVariant, motionNames, type MotionName } from './gestures'
@@ -51,7 +53,12 @@ export class AvatarStage {
   private wink = { value: 1 }
   private smile = { value: 0 }
   private blush = { value: 0 }
-  private emotion = ''
+  private eyes = new THREE.Vector4()
+  private mouthShape = new THREE.Vector4(0, 0, 0, 1)
+  private effects = new THREE.Vector4()
+  private drop = { value: 0 }
+  private blinkLevel = 0
+  private emotion: Mood = 'normal'
   private emotionTime = 0
   private blink: VRMExpression | null = null
   private blinkClock = 0
@@ -94,10 +101,15 @@ export class AvatarStage {
     const loader = new GLTFLoader()
     loader.register((parser) => new VRMLoaderPlugin(parser))
     loader.register((parser) => new VRMAnimationLoaderPlugin(parser))
-    const gltf = await loader.loadAsync(this.options.config.model)
+    const { model, mouth } = this.options.config
+    const [gltf, keys] = await Promise.all([
+      loader.loadAsync(model),
+      fetch(model.replace(/[^/]+$/, 'face.bin')).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null),
+    ])
     const vrm = gltf.userData.vrm as VRM | undefined
     if (!vrm) throw new Error('VRM model not found')
     if (this.disposed) { VRMUtils.deepDispose(gltf.scene); return }
+    if (keys && mouth) attachFace(gltf.scene, mouth.material, keys)
     VRMUtils.removeUnnecessaryVertices(gltf.scene)
     VRMUtils.combineSkeletons(gltf.scene)
     vrm.scene.traverse((object) => { object.frustumCulled = false })
@@ -138,7 +150,9 @@ export class AvatarStage {
     void Promise.allSettled([...motionNames.filter((name) => name !== 'Idle'), ...(this.options.config.extraMotions ?? [])].map(loadMotion))
   }
 
-  express(emotion: string) {
+
+  express(emotion: Mood) {
+    if (emotion === 'sad') this.drop.value = 0
     this.emotion = emotion
     this.emotionTime = 2.5
   }
@@ -309,8 +323,8 @@ export class AvatarStage {
     this.yaw += (this.yawTarget - this.yaw) * Math.min(1, delta * 6)
     this.vrm.scene.rotation.y = this.yaw
 
-    this.updatePortrait(delta, talking)
     this.updateBlink(delta)
+    this.updatePortrait(delta, talking)
     this.vrm.update(delta)
     this.renderer.render(this.scene, this.camera)
   }
@@ -329,28 +343,47 @@ export class AvatarStage {
     this.handPose.value = js ? Math.min(1, idle + weight('Peace')) : idle
     this.speaking.value = THREE.MathUtils.damp(this.speaking.value, talking ? 1 : 0, 18, delta)
     this.emotionTime = Math.max(0, this.emotionTime - delta)
-    if (!talking && this.emotionTime === 0) this.emotion = ''
-    const mood = this.emotion
-    const happy = mood === 'happy' || mood === 'shy'
-    const sad = mood === 'sad' || mood === 'sulky'
-    this.wink.value = THREE.MathUtils.damp(this.wink.value, sad ? 0 : 1, 18, delta)
-    const smile = sad ? -0.7 : Math.max(happy ? 0.75 : 0, js ? this.handPose.value : 0, weight('Happy'), weight('Shy') * 0.5)
-    const blush = Math.max(mood === 'shy' ? 1 : 0, weight('Shy'), this.petLevel, Math.max(smile, 0) * 0.4)
-    this.smile.value = THREE.MathUtils.damp(this.smile.value, smile, 12, delta)
-    this.blush.value = THREE.MathUtils.damp(this.blush.value, blush, 8, delta)
+    if (!talking && this.emotionTime === 0) this.emotion = 'normal'
+    let mood = this.emotion
+    if (mood === 'normal') {
+      if (weight('Shy') > .5 || this.petLevel > .7) mood = 'shy'
+      else if (weight('Happy') > .5) mood = 'happy'
+      else if (weight('Sad') > .5) mood = 'sad'
+      else if (weight('Pout') > .5) mood = 'sulky'
+      else if (weight('Surprised') > .5) mood = 'surprised'
+    }
+    const face = expression(this.options.characterId, mood, js ? this.handPose.value : 0, this.petLevel)
+    const ease = (from: number, to: number) => THREE.MathUtils.damp(from, to, 12, delta)
+    this.wink.value = ease(this.wink.value, face.wink)
+    this.smile.value = ease(this.smile.value, face.smile)
+    this.blush.value = ease(this.blush.value, face.blush)
+    this.eyes.x = Math.max(this.blinkLevel, ease(this.eyes.x, face.lids))
+    this.eyes.y = ease(this.eyes.y, face.brow)
+    this.eyes.z = ease(this.eyes.z, face.gaze)
+    this.eyes.w = ease(this.eyes.w, face.up)
+    if (this.blink) this.blink.weight = this.eyes.x
+    this.mouthShape.x = ease(this.mouthShape.x, face.puff)
+    this.mouthShape.y = ease(this.mouthShape.y, face.round)
+    this.mouthShape.z = ease(this.mouthShape.z, face.smirk)
+    this.effects.x = ease(this.effects.x, face.tear)
+    this.effects.y = ease(this.effects.y, face.heart)
+    this.effects.z = ease(this.effects.z, face.glow)
+    this.effects.w = ease(this.effects.w, face.confused)
+    if (face.tear === 1 && !this.options.reduceMotion) this.drop.value = Math.min(1, this.drop.value + delta * .5)
+    else if (this.effects.x < .01) this.drop.value = 0
+    if (!this.options.reduceMotion) {
+      this.addRotation('head', -this.eyes.w * 5, this.eyes.z * 9, this.mouthShape.z * 5)
+    }
   }
 
   private updateBlink(delta: number) {
-    if (!this.blink) return
-    if (this.options.reduceMotion) {
-      this.blink.weight = 0
-      return
-    }
+    this.blinkLevel = 0
+    if (this.options.reduceMotion) return
     this.blinkClock += delta
     const elapsed = this.blinkClock - this.nextBlink
     if (elapsed < 0) return
     // Close quickly, then ease the lids open a little more slowly.
-    this.blink.weight = elapsed < 0.075
+    this.blinkLevel = elapsed < 0.075
       ? THREE.MathUtils.smoothstep(elapsed, 0, 0.075)
       : 1 - THREE.MathUtils.smoothstep(elapsed, 0.09, 0.22)
     if (elapsed >= 0.22) {
@@ -427,14 +460,18 @@ export class AvatarStage {
   float blush = (1.0 - smoothstep(0.003, 0.022, length(cheek * vec2(1.0, 1.65)))) * step(abs(gikanoMouthG.y - gikanoMouthC.y), 0.1);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.14, 0.18), 0.43 * uGikanoBlush * blush);
   gikanoOpen = max(gikanoOpen, 0.18 * abs(uGikanoSmile) + 0.82 * grin * grin * (1.0 - uGikanoTalking));
+  float roundness = uMouthShape.y;
+  gikanoOpen = max(gikanoOpen, roundness * (1.0 - uGikanoTalking));
   float gikanoRx = ${mouth.radiusX.toFixed(6)} * (0.75 + 0.30 * gikanoOpen + 1.02 * grin + 0.55 * abs(uGikanoSmile));
+  gikanoRx *= (1.0 - 0.32 * roundness);
   float gikanoRz = max(gikanoOpen * ${mouth.maxOpen.toFixed(6)}, 1e-5);
   float gikanoDz = gikanoMouthG.z - gikanoMouthC.z;
   float gikanoNx = (gikanoMouthG.x - gikanoMouthC.x) / gikanoRx;
+  gikanoDz -= uMouthShape.z * 0.002 * gikanoNx;
   gikanoDz -= 0.0022 * uGikanoSmile * gikanoNx * gikanoNx;
-  gikanoRz *= gikanoDz > 0.0 ? ${mouth.upper.toFixed(4)} : 1.0;
+  gikanoRz *= gikanoDz > 0.0 ? mix(${mouth.upper.toFixed(4)}, 0.82, roundness) : 1.0;
   float gikanoNz = gikanoDz / gikanoRz;
-  gikanoNx *= clamp(-gikanoNz, 0.0, 1.0) * 0.35 + 1.0;
+  gikanoNx *= clamp(-gikanoNz, 0.0, 1.0) * 0.35 * (1.0 - roundness) + 1.0;
   float gikanoD = gikanoNx * gikanoNx + gikanoNz * gikanoNz;
   float gikanoMask = (1.0 - smoothstep(0.75, 1.0, gikanoD))
     * step(abs(gikanoMouthG.y - gikanoMouthC.y), ${mouth.depthWindow.toFixed(5)})
@@ -442,6 +479,7 @@ export class AvatarStage {
   float gikanoInner = 1.0 - smoothstep(-0.85, -0.40, gikanoNz);
   vec3 gikanoColor = mix(vec3(0.08, 0.01, 0.018), vec3(0.68, 0.18, 0.20), max(gikanoInner, 0.2 * grin));
   diffuseColor.rgb = mix(diffuseColor.rgb, gikanoColor, gikanoMask);
+  ${faceEffects}
 }
 ` : ''
     // Blender: roughness = mix(max(r, min), r, clamp(metallic * 2)); metal parts keep their shine.
@@ -474,12 +512,20 @@ export class AvatarStage {
             )
           }
           if (withMouth) {
+            shader.uniforms.uEyes = { value: this.eyes }
+            shader.uniforms.uMouthShape = { value: this.mouthShape }
+            shader.uniforms.uEffects = { value: this.effects }
+            shader.uniforms.uDrop = this.drop
+            shader.uniforms.uEyeCentre = { value: new THREE.Vector3(...eyes[this.options.characterId]) }
+            if (mesh.geometry.hasAttribute('faceKeys')) {
+              shader.vertexShader = faceVertex + shader.vertexShader.replace('#include <skinning_vertex>', moveFace + '\n#include <skinning_vertex>')
+            }
             shader.uniforms.uGikanoMouthOpen = this.mouth
             shader.uniforms.uGikanoSmile = this.smile
             shader.uniforms.uGikanoBlush = this.blush
             shader.uniforms.uGikanoTalking = this.speaking
             shader.vertexShader = 'varying vec3 vGikanoBind;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGikanoBind = position;')
-            shader.fragmentShader = 'uniform float uGikanoMouthOpen, uGikanoSmile, uGikanoBlush, uGikanoTalking;\nvarying vec3 vGikanoBind;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${mouthGlsl}`)
+            shader.fragmentShader = 'uniform vec4 uMouthShape, uEffects, uEyes;\nuniform vec3 uEyeCentre;\nuniform float uDrop, uGikanoMouthOpen, uGikanoSmile, uGikanoBlush, uGikanoTalking;\nvarying vec3 vGikanoBind;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${mouthGlsl}`)
           }
           if (withFabric) shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${fabricGlsl}`)
         }
