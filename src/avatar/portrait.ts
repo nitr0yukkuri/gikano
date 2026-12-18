@@ -11,7 +11,9 @@ const portraits: Record<CharacterId, Pose> = {
   rust: {
     head: [4, -6, -5],
     leftUpperArm: [-48, -59, -92], leftLowerArm: [-103, 45, -116], leftHand: [100, 3, -44],
-    rightUpperArm: [-34, 58, 84], rightLowerArm: [120, -47, -67], rightHand: [130, 0, 20],
+    // Carry 90° of palm roll in the forearm so the wrist does not unwind
+    // through a half-turn when leaving the folded pose.
+    rightUpperArm: [-34, 58, 84], rightLowerArm: [-90.131, -38.887, 69.98], rightHand: [40, 0, 20],
     leftUpperLeg: [0, 9, 5], leftFoot: [0, 0, -5],
     rightUpperLeg: [-4, -12, -11], rightFoot: [0, 0, 11],
   },
