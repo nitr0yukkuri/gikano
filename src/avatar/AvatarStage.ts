@@ -3,10 +3,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMExpression } from '@pixiv/three-vrm'
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, type VRMAnimation } from '@pixiv/three-vrm-animation'
-import type { AvatarConfig } from '../characters'
+import { chinTransform, createBook, peaceTransform, poseIdle, repairPortraitSkin } from './portrait'
+import type { AvatarConfig, CharacterId } from '../characters'
 import { chooseVariant, motionNames, type MotionName } from './gestures'
 
 export type AvatarStageOptions = {
+  characterId: CharacterId
   config: AvatarConfig
   reduceMotion: boolean
   /** True while the character is speaking (voice playing or line revealing). */
@@ -42,7 +44,13 @@ export class AvatarStage {
   private talkWeight = 0
   private thinking = false
   private listening = false
+  private speaking = { value: 0 }
   private mouth = { value: 0 }
+  private book: THREE.Group | null = null
+  private handPose = { value: 0 }
+  private wink = { value: 1 }
+  private smile = { value: 0 }
+  private blush = { value: 0 }
   private blink: VRMExpression | null = null
   private blinkClock = 0
   private nextBlink = 2.5 + Math.random() * 2
@@ -101,6 +109,11 @@ export class AvatarStage {
     const blink = vrm.expressionManager?.getExpression('blink')
     this.blink = blink?.binds.length ? blink : null
     this.scene.add(vrm.scene)
+    repairPortraitSkin(this.options.characterId, vrm.scene)
+    if (this.options.characterId === 'c') {
+      this.book = createBook()
+      vrm.humanoid.getNormalizedBoneNode('upperChest')?.add(this.book)
+    }
     this.patchMaterials()
     this.mixer = new THREE.AnimationMixer(vrm.scene)
     this.mixer.addEventListener('finished', (event) => this.onFinished(event.action as THREE.AnimationAction))
@@ -110,6 +123,7 @@ export class AvatarStage {
       const animation = (motion.userData.vrmAnimations as VRMAnimation[] | undefined)?.[0]
       if (!animation || this.disposed || !this.vrm || !this.mixer) return
       const clip = createVRMAnimationClip(animation, this.vrm)
+      if (name === 'Idle') poseIdle(this.options.characterId, this.vrm.humanoid, clip)
       clip.name = name
       this.actions.set(name, this.mixer.clipAction(clip))
     }
@@ -288,9 +302,29 @@ export class AvatarStage {
     this.yaw += (this.yawTarget - this.yaw) * Math.min(1, delta * 6)
     this.vrm.scene.rotation.y = this.yaw
 
+    this.updatePortrait(delta, talking)
     this.updateBlink(delta)
     this.vrm.update(delta)
     this.renderer.render(this.scene, this.camera)
+  }
+
+  private updatePortrait(delta: number, talking: boolean) {
+    const weight = (name: MotionName) => {
+      const action = this.actions.get(name)
+      return action?.isScheduled() ? action.getEffectiveWeight() : 0
+    }
+    const idle = weight('Idle')
+    if (this.book) {
+      this.book.visible = idle > 0.5
+      this.book.scale.setScalar(THREE.MathUtils.smoothstep(idle, 0.5, 1))
+    }
+    const js = this.options.characterId === 'javascript'
+    this.handPose.value = js ? Math.min(1, idle + weight('Peace')) : idle
+    this.speaking.value = THREE.MathUtils.damp(this.speaking.value, talking ? 1 : 0, 18, delta)
+    const smile = js ? this.handPose.value : 0
+    const blush = smile * 0.4
+    this.smile.value = THREE.MathUtils.damp(this.smile.value, smile, 12, delta)
+    this.blush.value = THREE.MathUtils.damp(this.blush.value, blush, 8, delta)
   }
 
   private updateBlink(delta: number) {
@@ -335,8 +369,12 @@ export class AvatarStage {
     const aspect = width / height
     // All four rigs stand 1.55 m tall. Leave space for gestures and fit the
     // arm span as well as height in a narrow portrait viewport.
-    const visible = this.fullBody ? Math.max(1.88, 1.28 / aspect) : aspect < 0.9 ? 1.1 : aspect < 1.5 ? 0.95 : 0.7
-    const centerY = this.fullBody ? 0.83 : aspect < 0.9 ? 1.19 : aspect < 1.5 ? 1.12 : 1.22
+    // Keep outstretched hands in frame on phones without moving the face behind the dialogue.
+    const id = this.options.characterId
+    const reach = id === 'javascript' ? 0.81 : id === 'assembly' ? 0.64 : 0
+    const portraitHeight = Math.max(1.1, reach / aspect)
+    const visible = this.fullBody ? Math.max(1.88, 1.28 / aspect) : aspect < 0.9 ? portraitHeight : aspect < 1.5 ? 0.95 : 0.7
+    const centerY = this.fullBody ? 0.83 : aspect < 0.9 ? 1.19 - (portraitHeight - 1.1) * 0.32 : aspect < 1.5 ? 1.12 : 1.22
     const distance = (visible / 2) / Math.tan(deg(this.camera.fov / 2))
     this.camera.aspect = aspect
     this.camera.position.set(0, centerY + 0.03, distance)
@@ -371,11 +409,17 @@ export class AvatarStage {
   vec3 gikanoMouthG = (vec3(vGikanoBind.x, -vGikanoBind.z, vGikanoBind.y) - ${v3(mouth.boundsMin)}) / ${v3(mouth.boundsSize)};
   vec3 gikanoMouthC = ${v3(mouth.center)};
   float gikanoOpen = clamp(uGikanoMouthOpen, 0.0, 1.0);
-  float gikanoRx = ${mouth.radiusX.toFixed(6)} * (0.75 + 0.30 * gikanoOpen);
+  float grin = max(uGikanoSmile, 0.0);
+  vec2 cheek = vec2(abs(vGikanoBind.x) - 0.044, (gikanoMouthG.z - gikanoMouthC.z) * 1.55 - 0.023);
+  float blush = (1.0 - smoothstep(0.003, 0.022, length(cheek * vec2(1.0, 1.65)))) * step(abs(gikanoMouthG.y - gikanoMouthC.y), 0.1);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.14, 0.18), 0.43 * uGikanoBlush * blush);
+  gikanoOpen = max(gikanoOpen, 0.18 * abs(uGikanoSmile) + 0.82 * grin * grin * (1.0 - uGikanoTalking));
+  float gikanoRx = ${mouth.radiusX.toFixed(6)} * (0.75 + 0.30 * gikanoOpen + 1.02 * grin + 0.55 * abs(uGikanoSmile));
   float gikanoRz = max(gikanoOpen * ${mouth.maxOpen.toFixed(6)}, 1e-5);
   float gikanoDz = gikanoMouthG.z - gikanoMouthC.z;
-  gikanoRz *= gikanoDz > 0.0 ? ${mouth.upper.toFixed(4)} : 1.0;
   float gikanoNx = (gikanoMouthG.x - gikanoMouthC.x) / gikanoRx;
+  gikanoDz -= 0.0022 * uGikanoSmile * gikanoNx * gikanoNx;
+  gikanoRz *= gikanoDz > 0.0 ? ${mouth.upper.toFixed(4)} : 1.0;
   float gikanoNz = gikanoDz / gikanoRz;
   gikanoNx *= clamp(-gikanoNz, 0.0, 1.0) * 0.35 + 1.0;
   float gikanoD = gikanoNx * gikanoNx + gikanoNz * gikanoNz;
@@ -383,7 +427,7 @@ export class AvatarStage {
     * step(abs(gikanoMouthG.y - gikanoMouthC.y), ${mouth.depthWindow.toFixed(5)})
     * step(0.03, gikanoOpen);
   float gikanoInner = 1.0 - smoothstep(-0.85, -0.40, gikanoNz);
-  vec3 gikanoColor = mix(vec3(0.08, 0.01, 0.018), vec3(0.60, 0.18, 0.20), gikanoInner);
+  vec3 gikanoColor = mix(vec3(0.08, 0.01, 0.018), vec3(0.68, 0.18, 0.20), max(gikanoInner, 0.2 * grin));
   diffuseColor.rgb = mix(diffuseColor.rgb, gikanoColor, gikanoMask);
 }
 ` : ''
@@ -402,19 +446,31 @@ export class AvatarStage {
         if (material.userData.gikanoPatched) continue
         const withMouth = Boolean(mouth && material.name === mouth.material)
         const withFabric = Boolean(fabric && fabricNames.has(material.name))
-        if (!withMouth && !withFabric) continue
+        const handTransform = this.options.characterId === 'rust' && material.name === 'Material_tripo_part_10'
+          ? chinTransform : this.options.characterId === 'javascript' && withMouth ? peaceTransform : null
+        if (!withMouth && !withFabric && !handTransform) continue
         material.userData.gikanoPatched = true
         const standard = material as THREE.MeshStandardMaterial
         if (withFabric && fabric && 'envMapIntensity' in standard) standard.envMapIntensity = fabric.reflection
         material.onBeforeCompile = (shader) => {
+          if (handTransform) {
+            shader.uniforms.uHandPose = this.handPose
+            shader.uniforms.uWink = this.wink
+            shader.vertexShader = 'uniform float uHandPose, uWink;\n' + shader.vertexShader.replace(
+              '#include <morphtarget_vertex>', '#include <morphtarget_vertex>\n' + handTransform,
+            )
+          }
           if (withMouth) {
             shader.uniforms.uGikanoMouthOpen = this.mouth
+            shader.uniforms.uGikanoSmile = this.smile
+            shader.uniforms.uGikanoBlush = this.blush
+            shader.uniforms.uGikanoTalking = this.speaking
             shader.vertexShader = 'varying vec3 vGikanoBind;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGikanoBind = position;')
-            shader.fragmentShader = 'uniform float uGikanoMouthOpen;\nvarying vec3 vGikanoBind;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${mouthGlsl}`)
+            shader.fragmentShader = 'uniform float uGikanoMouthOpen, uGikanoSmile, uGikanoBlush, uGikanoTalking;\nvarying vec3 vGikanoBind;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${mouthGlsl}`)
           }
           if (withFabric) shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${fabricGlsl}`)
         }
-        material.customProgramCacheKey = () => `gikano-${withMouth ? 'mouth' : ''}-${withFabric ? 'fabric' : ''}`
+        material.customProgramCacheKey = () => `gikano-${handTransform ? this.options.characterId : ''}-${withMouth ? 'mouth' : ''}-${withFabric ? 'fabric' : ''}`
         material.needsUpdate = true
       }
     })

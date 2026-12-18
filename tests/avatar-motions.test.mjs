@@ -101,3 +101,27 @@ test('Assembly has her own curious motions', () => {
   assert.equal(chooseVariant('Happy', avatar.variants, all, () => 0), 'HandOnChest')
   assert.equal(chooseVariant('Think', avatar.variants, all, () => 0), 'Observe')
 })
+
+test('portrait idles pose each character independently and retain the breathing and head animation', async () => {
+  const { poseIdle } = await vite.ssrLoadModule('/src/avatar/portrait.ts')
+  const { AnimationClip, Quaternion, QuaternionKeyframeTrack, VectorKeyframeTrack } = await import('three')
+  const poses = new Set()
+  for (const { id, avatar } of characters) {
+    const bones = gltfJson(avatar.model).extensions.VRMC_vrm.humanoid.humanBones
+    const humanoid = { getNormalizedBoneNode: name => bones[name] && { name } }
+    const rest = [0, 0, 0, 1]
+    const move = [0, Math.sin(0.05), 0, Math.cos(0.05)]
+    const tracks = Object.keys(bones).map(name => new QuaternionKeyframeTrack(name + '.quaternion', [0, 1], [...rest, ...move]))
+    const hips = new VectorKeyframeTrack('hips.position', [0, 1], [0, 0, 0, 0, 0.01, 0])
+    const clip = new AnimationClip('Idle', 1, [...tracks, hips])
+    const angle = (bone, frame) => new Quaternion().fromArray(tracks.find(t => t.name === bone + '.quaternion').values, frame * 4).normalize()
+    poseIdle(id, humanoid, clip)
+    assert.ok(Math.abs(angle('head', 0).angleTo(angle('head', 1)) - 0.1) < 1e-5, id)
+    assert.ok(hips.values[4] > 0, id)
+    const hand = id === 'rust' || id === 'c' ? 'leftHand' : 'rightHand'
+    assert.ok(angle(hand, 0).angleTo(angle(hand, 1)) < 1e-5, id)
+    assert.ok(angle(hand, 0).angleTo(new Quaternion()) > 0.1, id)
+    poses.add(angle('head', 0).toArray().join(','))
+  }
+  assert.equal(poses.size, 4)
+})

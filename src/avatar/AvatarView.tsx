@@ -22,7 +22,7 @@ export function AvatarView({ character, binding, reduceMotion, fullBody, onReady
     setStatus('loading')
     import('./AvatarStage').then(async ({ AvatarStage }) => {
       if (cancelled) return
-      stage = new AvatarStage(canvas, { config, reduceMotion, isTalking: binding.isTalking, mouthLevel: binding.mouthLevel })
+      stage = new AvatarStage(canvas, { characterId: character.id, config, reduceMotion, isTalking: binding.isTalking, mouthLevel: binding.mouthLevel })
       await stage.load()
       if (cancelled) return
       stageRef.current = stage
