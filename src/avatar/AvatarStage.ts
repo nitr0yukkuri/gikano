@@ -381,7 +381,9 @@ export class AvatarStage {
       else if (name === 'Pout') mood = 'sulky'
       else if (name === 'Surprised') mood = 'surprised'
     }
-    const face = expression(this.options.characterId, this.affinity, mood, js ? this.handPose.value : 0, this.petLevel)
+    const activity = talking ? 'talking' : this.thinking ? 'thinking' : this.listening ? 'listening' : 'idle'
+    const face = expression(this.options.characterId, this.affinity, mood, js ? this.handPose.value : 0,
+      this.petLevel, activity, this.options.reduceMotion ? undefined : this.elapsed)
     const ease = (from: number, to: number) => THREE.MathUtils.damp(from, to, 12, delta)
     this.wink.value = ease(this.wink.value, face.wink)
     this.smile.value = ease(this.smile.value, face.smile)
@@ -502,7 +504,7 @@ export class AvatarStage {
   float gikanoDz = gikanoMouthG.z - gikanoMouthC.z;
   float gikanoNx = (gikanoMouthG.x - gikanoMouthC.x) / gikanoRx;
   gikanoDz -= uMouthShape.z * 0.002 * gikanoNx;
-  gikanoDz -= 0.0022 * uGikanoSmile * gikanoNx * gikanoNx;
+  gikanoDz -= (0.0022 * uGikanoSmile + 0.005 * grin * (1.0 - grin)) * gikanoNx * gikanoNx;
   gikanoRz *= gikanoDz > 0.0 ? mix(${mouth.upper.toFixed(4)}, 0.82, roundness) : 1.0;
   float gikanoNz = gikanoDz / gikanoRz;
   gikanoNx *= clamp(-gikanoNz, 0.0, 1.0) * 0.35 * (1.0 - roundness) + 1.0;

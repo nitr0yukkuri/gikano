@@ -215,3 +215,18 @@ test('interrupted gestures limit wrist speed and settle at different refresh rat
     assert.ok(hand.quaternion.angleTo(target) < 1e-5)
   }
 })
+
+test('default affinity has a changing smile and attentive listening without overriding explicit emotions', async () => {
+  const { expression } = await vite.ssrLoadModule('/src/avatar/face.ts')
+  for (const { id } of characters) {
+    const face = (activity, time, mood = 'normal') => expression(id, 35, mood, id === 'javascript' ? 1 : 0, 0, activity, time)
+    const smiles = Array.from({ length: 12 }, (_, t) => face('idle', t).smile)
+    assert.ok(Math.min(...smiles) > .25, id)
+    assert.ok(Math.max(...smiles) - Math.min(...smiles) > .08, id)
+    assert.ok(face('listening').brow > face('idle').brow)
+    assert.equal(face('listening').wink, 0)
+    assert.ok(face('thinking').up > 0)
+    assert.deepEqual(face('idle', 0, 'sad'), face('listening', 4, 'sad'))
+    assert.ok(expression(id, 19, 'normal', 0, 0, 'listening', 1).smile < 0)
+  }
+})
