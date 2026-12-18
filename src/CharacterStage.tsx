@@ -52,7 +52,7 @@ export function CharacterStage({ character, affinity, avatar, outfit, relationsh
       {(() => {
         const image = <img key={character.id} src={character.stage?.image ?? character.image} alt={`${character.name}のキャラクターイメージ`} />
         return character.avatar && avatar
-          ? <AvatarView key={character.id} character={character} binding={avatar.binding} reduceMotion={avatar.reduceMotion} fullBody={fullBody} onReadyChange={setCanRotate} fallback={image} />
+          ? <AvatarView affinity={value} key={character.id} character={character} binding={avatar.binding} reduceMotion={avatar.reduceMotion} fullBody={fullBody} onReadyChange={setCanRotate} fallback={image} />
           : image
       })()}
     </StageInteraction>}

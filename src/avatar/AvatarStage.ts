@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMExpression } from '@pixiv/three-vrm'
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, type VRMAnimation } from '@pixiv/three-vrm-animation'
+import affinityPolicy from '../../shared/affinity-policy.json'
 import { expression, type Mood } from './face'
 import { attachFace, eyes, faceEffects, faceVertex, moveFace } from './face-render'
 import { chinTransform, createBook, peaceTransform, poseIdle, repairPortraitSkin } from './portrait'
@@ -53,11 +54,14 @@ export class AvatarStage {
   private wink = { value: 1 }
   private smile = { value: 0 }
   private blush = { value: 0 }
+  private affinity = affinityPolicy.initial
   private eyes = new THREE.Vector4()
   private mouthShape = new THREE.Vector4(0, 0, 0, 1)
   private effects = new THREE.Vector4()
   private drop = { value: 0 }
   private blinkLevel = 0
+  private petWink = { value: 0 }
+  private petWinkTime = 0
   private emotion: Mood = 'normal'
   private emotionTime = 0
   private blink: VRMExpression | null = null
@@ -150,6 +154,7 @@ export class AvatarStage {
     void Promise.allSettled([...motionNames.filter((name) => name !== 'Idle'), ...(this.options.config.extraMotions ?? [])].map(loadMotion))
   }
 
+  setAffinity(value: number) { this.affinity = value }
 
   express(emotion: Mood) {
     if (emotion === 'sad') this.drop.value = 0
@@ -199,6 +204,7 @@ export class AvatarStage {
     this.lastPetAt = now
     if (this.petCount >= 6 && now - this.lastReactionAt > 5000 && !this.oneShot && !this.options.isTalking() && !this.options.reduceMotion) {
       const reaction = this.styled((['Shy', 'Happy'] as const)[this.reactionIndex % 2])
+      if (this.affinity >= 80 && !this.blink) this.petWinkTime = 0.65
       this.reactionIndex += 1
       this.lastReactionAt = now
       this.petCount = 0
@@ -352,12 +358,16 @@ export class AvatarStage {
       else if (weight('Pout') > .5) mood = 'sulky'
       else if (weight('Surprised') > .5) mood = 'surprised'
     }
-    const face = expression(this.options.characterId, mood, js ? this.handPose.value : 0, this.petLevel)
+    const face = expression(this.options.characterId, this.affinity, mood, js ? this.handPose.value : 0, this.petLevel)
     const ease = (from: number, to: number) => THREE.MathUtils.damp(from, to, 12, delta)
     this.wink.value = ease(this.wink.value, face.wink)
     this.smile.value = ease(this.smile.value, face.smile)
     this.blush.value = ease(this.blush.value, face.blush)
     this.eyes.x = Math.max(this.blinkLevel, ease(this.eyes.x, face.lids))
+    this.petWinkTime = this.options.reduceMotion ? 0 : Math.max(0, this.petWinkTime - delta)
+    const side = this.reactionIndex % 2 ? 1 : -1
+    this.petWink.value = side * THREE.MathUtils.smoothstep(this.petWinkTime, 0, .16)
+      * (1 - THREE.MathUtils.smoothstep(this.petWinkTime, .5, .65))
     this.eyes.y = ease(this.eyes.y, face.brow)
     this.eyes.z = ease(this.eyes.z, face.gaze)
     this.eyes.w = ease(this.eyes.w, face.up)
@@ -512,6 +522,7 @@ export class AvatarStage {
             )
           }
           if (withMouth) {
+            shader.uniforms.uPetWink = this.petWink
             shader.uniforms.uEyes = { value: this.eyes }
             shader.uniforms.uMouthShape = { value: this.mouthShape }
             shader.uniforms.uEffects = { value: this.effects }

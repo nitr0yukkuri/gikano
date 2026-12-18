@@ -24,14 +24,16 @@ export function attachFace(root: THREE.Object3D, material: string, data: ArrayBu
 export const faceVertex = `
 attribute vec4 faceKeys;
 uniform vec4 uEyes;
+uniform float uPetWink;
 uniform vec4 uMouthShape;
 `
 export const moveFace = `
   vec4 key = faceKeys * 0.000125;
   float inner = clamp((0.039 - abs(position.x)) / 0.02, -1.0, 1.0);
-  transformed.y += key.x * uEyes.x + key.y * uEyes.y * (0.65 + inner);
+  float lid = max(uEyes.x, abs(uPetWink) * step(0.0, position.x * uPetWink));
+  transformed.y += key.x * lid + key.y * uEyes.y * (0.65 + inner);
   transformed.z += key.z * uMouthShape.x;
-  transformed.xy += key.w * uEyes.zw * (1.0 - uEyes.x);
+  transformed.xy += key.w * uEyes.zw * (1.0 - lid);
 `
 
 // Bind-space millimetres. The iris and lashes are painted on each face.

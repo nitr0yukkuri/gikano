@@ -54,6 +54,7 @@ DEEPSEEK_API_KEY=ここにAPIキーを入力
 - モデルと動作は `public/models/rust/rust.vrm` と `public/models/rust/motions/*.vrma` に置きます（Blender の VRM Add-on で書き出したもの）。動作の名前は `src/avatar/gestures.ts` の `motionNames` と一致させてください。
 - 会話の API は台詞に加えて `gesture`（体の動き）、`emotion`（声の調子）、必要に応じて `expression`（特別な表情）を返します。表情の指定がなければ声の調子や身ぶりから選びます。`gesture` がないときは、文末の「？」や好感度の増減から動きを選びます。
 - まぶた・眉・頬・視線の変形は各モデルの `face.bin` に保存します。モデル変更時は `scripts/bake-faces.py` の座標を見直し、リポジトリ直下で `blender -b --factory-startup --python-exit-code 1 -P scripts/bake-faces.py` を実行して再生成します。JavaScript のまばたきは VRM 内の Blink を使います。
+- 好感度 20・40・60・80・100 で待機表情が変わります。80 以上で頭をなで続けると Rust・C・Assembly がウインクし、100 では JavaScript のハート目や Assembly の瞳の発光が見られます。
 - 口の開きは音量や台詞の表示に合わせます。位置は `src/characters.ts` の `avatar.mouth` で調整できます。
 - 「動きを減らす」がオンのときは、身ぶりを止めて待機の動きを小さくします。
 - JavaScript も 3D で表示します（`public/models/javascript/`）。共通の動きに加えて、自分だけの動き（ピース・ぴょんと跳ねる・くるっと回る・指さし）を `avatar.extraMotions` に持ち、`avatar.variants` で「嬉しい」「驚き」などのときに代わりに使います。声は「大日椛_T2モデル」です。

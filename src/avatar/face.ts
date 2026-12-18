@@ -19,17 +19,27 @@ const personalities = {
   assembly: { smile: .55, blush: .5, away: .35 },
 }
 
-export function expression(id: CharacterId, mood: Mood, peace: number, pet: number) {
+function idleWarmth(affinity: number) {
+  if (affinity >= 100) return .83
+  if (affinity >= 80) return .48
+  if (affinity >= 60) return .3
+  if (affinity >= 40) return .16
+  return 0
+}
+
+export function expression(id: CharacterId, affinity: number, mood: Mood, peace: number, pet: number) {
   const style = personalities[id]
+  const max = affinity >= 100
   const neutral = mood === 'normal' || mood === 'calm'
   const shy = mood === 'shy'
   const joy = mood === 'happy' || mood === 'love'
-  const love = mood === 'love'
+  const love = mood === 'love' || (max && neutral)
   const surprised = mood === 'surprised' || mood === 'confused'
   const sad = mood === 'sad' || mood === 'pleading'
   const pout = mood === 'sulky' || mood === 'jealous'
-  const stern = mood === 'angry'
-  let smile = Math.max(peace, pet * .4)
+  const stern = mood === 'angry' || (affinity < 20 && neutral)
+  const warmth = idleWarmth(affinity)
+  let smile = Math.max(warmth * style.smile, peace, pet * .4)
   if (joy || shy || mood === 'proud') smile = style.smile * (shy ? .58 : 1)
   if (sad || pout || stern) smile = pout ? -.45 : -.75
   if (surprised || mood === 'sleepy') smile = 0
@@ -43,7 +53,7 @@ export function expression(id: CharacterId, mood: Mood, peace: number, pet: numb
   else if (sad) brow = .7
   else if (stern || pout) brow = -1
   else if (shy) brow = .4
-  const blush = shy || love ? style.blush : Math.max(smile * .4, pet)
+  const blush = shy || love ? style.blush : Math.max(affinity >= 60 && neutral ? warmth * .8 : 0, smile * .4, pet)
   return {
     smile, blush, lids,
     wink: (neutral && !stern) || joy ? 1 : 0,
