@@ -103,7 +103,7 @@ test('Assembly has her own curious motions', () => {
 })
 
 test('portrait idles pose each character independently and retain the breathing and head animation', async () => {
-  const { poseIdle } = await vite.ssrLoadModule('/src/avatar/portrait.ts')
+  const { poseMotion } = await vite.ssrLoadModule('/src/avatar/portrait.ts')
   const { AnimationClip, Quaternion, QuaternionKeyframeTrack, VectorKeyframeTrack } = await import('three')
   const poses = new Set()
   for (const { id, avatar } of characters) {
@@ -115,7 +115,7 @@ test('portrait idles pose each character independently and retain the breathing 
     const hips = new VectorKeyframeTrack('hips.position', [0, 1], [0, 0, 0, 0, 0.01, 0])
     const clip = new AnimationClip('Idle', 1, [...tracks, hips])
     const angle = (bone, frame) => new Quaternion().fromArray(tracks.find(t => t.name === bone + '.quaternion').values, frame * 4).normalize()
-    poseIdle(id, humanoid, clip)
+    poseMotion(id, humanoid, clip, 'Idle')
     assert.ok(Math.abs(angle('head', 0).angleTo(angle('head', 1)) - 0.1) < 1e-5, id)
     assert.ok(hips.values[4] > 0, id)
     const hand = id === 'rust' || id === 'c' ? 'leftHand' : 'rightHand'
@@ -170,4 +170,48 @@ test('kana vowel shapes distinguish rounded and wide sounds, with an audio fallb
   assert.ok(vowelWidth('う') < vowelWidth('お'))
   assert.ok(vowelWidth('い') > vowelWidth('え'))
   for (const text of ['', '漢', 'A']) assert.equal(vowelWidth(text), 1)
+})
+
+test('nodding keeps the portrait hand and waving moves directly out and back', async () => {
+  const { poseMotion } = await vite.ssrLoadModule('/src/avatar/portrait.ts')
+  const { AnimationClip, Quaternion, QuaternionKeyframeTrack } = await import('three')
+  const humanoid = { getNormalizedBoneNode: name => ({ name }) }
+  const times = [0, .25, .5, 1, 1.5, 1.75, 2]
+  function hand(name) {
+    const track = new QuaternionKeyframeTrack('rightHand.quaternion', times, times.flatMap(() => [0, 0, 0, 1]))
+    poseMotion('javascript', humanoid, new AnimationClip(name, 2, [track]), name)
+    return times.map((_, i) => new Quaternion().fromArray(track.values, i * 4).normalize())
+  }
+  const [rest] = hand('Idle')
+  assert.ok(hand('Nod').every(q => q.angleTo(rest) < 1e-5))
+  const wave = hand('Wave')
+  assert.ok(wave[0].angleTo(rest) < 1e-5 && wave.at(-1).angleTo(rest) < 1e-5)
+  assert.ok(wave[3].angleTo(new Quaternion()) < 1e-5)
+  assert.ok(wave[1].angleTo(rest) > 0 && wave[1].angleTo(rest) < wave[3].angleTo(rest))
+})
+
+test('interrupted gestures limit wrist speed and settle at different refresh rates', async () => {
+  const { BodyMotion } = await vite.ssrLoadModule('/src/avatar/body-motion.ts')
+  const { Object3D, Quaternion, Vector3 } = await import('three')
+  for (const fps of [30, 60, 120]) {
+    const hips = new Object3D()
+    const hand = new Object3D()
+    const body = new BodyMotion({
+      getNormalizedBoneNode: name => name === 'hips' ? hips : hand,
+      normalizedHumanBones: { hips: { node: hips }, rightHand: { node: hand } },
+    })
+    body.capture()
+    body.apply(1 / fps)
+    const target = new Quaternion()
+    for (let frame = 0; frame < 2 * fps; frame++) {
+      const previous = hand.quaternion.clone()
+      body.restore()
+      target.setFromAxisAngle(new Vector3(0, 1, 0), frame < fps / 3 ? 2 : -.6)
+      hand.quaternion.copy(target)
+      body.capture()
+      body.apply(1 / fps)
+      assert.ok(previous.angleTo(hand.quaternion) <= 300 * Math.PI / 180 / fps + 1e-6)
+    }
+    assert.ok(hand.quaternion.angleTo(target) < 1e-5)
+  }
 })

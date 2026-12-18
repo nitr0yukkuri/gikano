@@ -6,7 +6,8 @@ import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationC
 import affinityPolicy from '../../shared/affinity-policy.json'
 import { expression, vowelWidth, type Mood } from './face'
 import { attachFace, eyes, faceEffects, faceVertex, moveFace } from './face-render'
-import { chinTransform, createBook, peaceTransform, poseIdle, repairPortraitSkin } from './portrait'
+import { BodyMotion } from './body-motion'
+import { armTransition, chinTransform, createBook, peaceTransform, heldArms, poseMotion, repairPortraitSkin } from './portrait'
 import type { AvatarConfig, CharacterId } from '../characters'
 import { chooseVariant, motionNames, type MotionName } from './gestures'
 
@@ -21,7 +22,6 @@ export type AvatarStageOptions = {
   mouthLevel: (time: number) => number
 }
 
-const FADE = 0.3
 /** Bones the talking and petting layers turn on top of the motion. */
 const LAYERED_BONES = ['head', 'neck', 'upperChest'] as const
 const deg = THREE.MathUtils.degToRad
@@ -78,7 +78,10 @@ export class AvatarStage {
   private lastReactionAt = -Infinity
   private reactionIndex = 0
   private headWorld = new THREE.Vector3()
-  private frame = 0
+  private body: BodyMotion | null = null
+  private finished = false
+  private bookAmount = 1
+  private elapsed = 0
   private disposed = false
   private observer: ResizeObserver | null = null
   private readonly onVisibility = () => { if (!document.hidden) this.timer.reset() }
@@ -135,20 +138,24 @@ export class AvatarStage {
     }
     this.patchMaterials()
     this.mixer = new THREE.AnimationMixer(vrm.scene)
-    this.mixer.addEventListener('finished', (event) => this.onFinished(event.action as THREE.AnimationAction))
+    this.body = new BodyMotion(vrm.humanoid)
+    this.mixer.addEventListener('finished', event => {
+      if (event.action === this.current) this.finished = true
+    })
 
     const loadMotion = async (name: MotionName) => {
       const motion = await loader.loadAsync(`${this.options.config.motionsBase}${name}.vrma`)
       const animation = (motion.userData.vrmAnimations as VRMAnimation[] | undefined)?.[0]
       if (!animation || this.disposed || !this.vrm || !this.mixer) return
       const clip = createVRMAnimationClip(animation, this.vrm)
-      if (name === 'Idle') poseIdle(this.options.characterId, this.vrm.humanoid, clip)
+      poseMotion(this.options.characterId, this.vrm.humanoid, clip, name)
       clip.name = name
       this.actions.set(name, this.mixer.clipAction(clip))
     }
     await loadMotion('Idle')
     if (this.disposed) return
-    this.fadeTo('Idle', true, 0)
+    this.startMotion('Idle', true)
+    this.handPose.value = 1
     this.observeSize()
     this.renderer.setAnimationLoop(() => this.update())
     // The rest of the motions arrive in the background; until then the character idles.
@@ -173,9 +180,9 @@ export class AvatarStage {
   setThinking(value: boolean) {
     if (this.thinking && !value && this.blinkClock > 1.2) this.nextBlink = Math.min(this.nextBlink, this.blinkClock)
     this.thinking = value
-    if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
+    if (!this.oneShot) this.startMotion(this.baseMotion(), true)
   }
-  setListening(value: boolean) { this.listening = value; if (!this.oneShot) this.fadeTo(this.baseMotion(), true) }
+  setListening(value: boolean) { this.listening = value; if (!this.oneShot) this.startMotion(this.baseMotion(), true) }
 
   /** Play gestures in order, then return to the base loop. */
   play(names: MotionName[], afterTalk: MotionName | null = null) {
@@ -183,7 +190,7 @@ export class AvatarStage {
     const available = this.options.reduceMotion ? [] : names.map((name) => this.styled(name)).filter((name) => this.actions.has(name))
     this.queue = available.slice(1)
     if (available[0]) this.playOnce(available[0])
-    else if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
+    else if (!this.oneShot) this.startMotion(this.baseMotion(), true)
   }
 
   /** Turn the body around (radians); it turns back to the front after a while or when talking. */
@@ -253,21 +260,28 @@ export class AvatarStage {
 
   private playOnce(name: MotionName) {
     this.oneShot = true
-    if (!this.fadeTo(name, false)) this.onFinished(null)
+    if (!this.startMotion(name, false)) this.onFinished()
   }
 
-  private onFinished(action: THREE.AnimationAction | null) {
-    if (action && action !== this.current) return
+  private onFinished() {
+    this.finished = false
     const next = this.queue.shift()
     if (next && this.actions.has(next)) { this.playOnce(next); return }
     this.oneShot = false
-    this.fadeTo(this.baseMotion(), true)
+    this.startMotion(this.baseMotion(), true)
   }
 
-  private fadeTo(name: MotionName, loop: boolean, duration = FADE) {
+  private startMotion(name: MotionName, loop: boolean) {
     const action = this.actions.get(name) ?? (loop ? this.actions.get('Idle') : undefined)
     if (!action) return false
     if (action === this.current && loop) return true
+    // BodyMotion follows the last displayed pose even if a gesture is
+    // interrupted twice in a frame. Only the destination clip needs sampling.
+    this.finished = false
+    if (this.current) {
+      this.current.stop()
+      this.body?.capture()
+    }
     action.reset()
     action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1)
     action.clampWhenFinished = !loop
@@ -275,23 +289,24 @@ export class AvatarStage {
     action.enabled = true
     action.setEffectiveWeight(1)
     action.play()
-    if (this.current && this.current !== action) this.current.crossFadeTo(action, duration, false)
     this.current = action
     return true
   }
 
   private update() {
-    if (!this.vrm || !this.mixer) return
+    if (!this.vrm || !this.mixer || !this.body) return
     if (document.hidden) return
     this.timer.update()
     const delta = Math.min(this.timer.getDelta(), 0.1)
-    const time = this.timer.getElapsed()
-    this.frame += 1
+    this.elapsed += delta
+    const time = this.elapsed
 
+    // Change clips between mixer updates, before sampling the next frame.
+    if (this.finished) this.onFinished()
     const talking = this.options.isTalking()
     if (talking !== this.wasTalking) {
       this.wasTalking = talking
-      if (!this.oneShot) this.fadeTo(this.baseMotion(), true)
+      if (!this.oneShot) this.startMotion(this.baseMotion(), true)
       if (!talking && this.afterTalk) {
         const reaction = this.styled(this.afterTalk)
         this.afterTalk = null
@@ -301,17 +316,19 @@ export class AvatarStage {
         }
       }
     }
-    // The talking and petting layers below add a little rotation on top of the motion every frame.
-    // A clip that does not move one of these bones would leave last frame's result in place, and
-    // the small turns would pile up until the neck spins around, so start each frame from rest.
-    for (const bone of LAYERED_BONES) this.vrm.humanoid.getNormalizedBoneNode(bone)?.quaternion.identity()
+    this.body.restore()
     this.mixer.update(delta)
+    this.body.capture()
 
     // Sustained speech shifts posture gently. Only the mouth follows individual syllables.
     const level = this.options.mouthLevel(time)
     this.talkWeight = THREE.MathUtils.damp(this.talkWeight, talking && level > 0.05 ? 1 : 0, 3, delta)
     const amount = this.options.reduceMotion ? 0.4 : 1
     const w = this.talkWeight * amount
+    // Let the upper chest rise first and let the neck counterbalance it.
+    const breath = (0.65 * sine(time, 4.2) + 0.24 * sine(time, 5.7, .9)) * amount
+    this.addRotation('upperChest', -breath, 0, .26 * sine(time, 6.7) * amount)
+    this.addRotation('neck', breath * .58, 0, 0)
     this.addRotation('head', 0.8 * w, 1.4 * sine(time, 3.1, 1.1) * w, 0.6 * sine(time, 2.3, 0.4) * w)
     this.addRotation('neck', 0.4 * w, 0, 0)
     this.addRotation('upperChest', 0.4 * w, 0.8 * sine(time, 3.1, 0.6) * w, 0)
@@ -327,37 +344,42 @@ export class AvatarStage {
 
     // Turning: back to the front when talking or after a few seconds.
     if (!this.fullBody && (talking || performance.now() - this.lastTurnAt > 6000)) this.yawTarget = 0
-    this.yaw += (this.yawTarget - this.yaw) * Math.min(1, delta * 6)
+    this.yaw = THREE.MathUtils.damp(this.yaw, this.yawTarget, 6, delta)
     this.vrm.scene.rotation.y = this.yaw
 
     this.updateBlink(delta)
     this.updatePortrait(delta, talking)
+    this.body.apply(delta)
     this.vrm.update(delta)
     this.renderer.render(this.scene, this.camera)
   }
 
   private updatePortrait(delta: number, talking: boolean) {
-    const weight = (name: MotionName) => {
-      const action = this.actions.get(name)
-      return action?.isScheduled() ? action.getEffectiveWeight() : 0
-    }
-    const idle = weight('Idle')
+    if (!this.current) return
+    const clip = this.current.getClip()
+    const name = clip.name as MotionName
+    const held = heldArms(name)
+    const duration = clip.duration
+    const phase = this.current.time
+    const rest = 1 - THREE.MathUtils.smoothstep(Math.min(phase, duration - phase), 0, armTransition(duration))
     if (this.book) {
-      this.book.visible = idle > 0.5
-      this.book.scale.setScalar(THREE.MathUtils.smoothstep(idle, 0.5, 1))
+      this.bookAmount = THREE.MathUtils.damp(this.bookAmount, held === 'none' ? rest : 1, 12, delta)
+      this.book.visible = this.bookAmount > .52
+      this.book.scale.setScalar(THREE.MathUtils.smoothstep(this.bookAmount, .52, 1))
     }
     const js = this.options.characterId === 'javascript'
-    this.handPose.value = js ? Math.min(1, idle + weight('Peace')) : idle
+    const hand = held === 'both' || (js ? name === 'Peace' : held === 'left')
+    this.handPose.value = THREE.MathUtils.damp(this.handPose.value, hand ? 1 : rest, 9, delta)
     this.speaking.value = THREE.MathUtils.damp(this.speaking.value, talking ? 1 : 0, 18, delta)
     this.emotionTime = Math.max(0, this.emotionTime - delta)
     if (!talking && this.emotionTime === 0) this.emotion = 'normal'
     let mood = this.emotion
     if (mood === 'normal') {
-      if (weight('Shy') > .5 || this.petLevel > .7) mood = 'shy'
-      else if (weight('Happy') > .5) mood = 'happy'
-      else if (weight('Sad') > .5) mood = 'sad'
-      else if (weight('Pout') > .5) mood = 'sulky'
-      else if (weight('Surprised') > .5) mood = 'surprised'
+      if (name === 'Shy' || this.petLevel > .7) mood = 'shy'
+      else if (name === 'Happy') mood = 'happy'
+      else if (name === 'Sad') mood = 'sad'
+      else if (name === 'Pout') mood = 'sulky'
+      else if (name === 'Surprised') mood = 'surprised'
     }
     const face = expression(this.options.characterId, this.affinity, mood, js ? this.handPose.value : 0, this.petLevel)
     const ease = (from: number, to: number) => THREE.MathUtils.damp(from, to, 12, delta)

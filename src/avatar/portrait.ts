@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm'
+import type { MotionName } from './gestures'
 import type { CharacterId } from '../characters'
 
 type Angles = [number, number, number]
@@ -35,8 +36,44 @@ const portraits: Record<CharacterId, Pose> = {
   },
 }
 
-/** Edit the idle clip once, so the mixer handles entering and leaving the pose. */
-export function poseIdle(id: CharacterId, humanoid: VRM['humanoid'], clip: THREE.AnimationClip) {
+// Some clips key every bone even when only the head moves. Keep the
+// portrait stance on those tracks so a nod never unfolds the arms.
+export function heldArms(name: MotionName) {
+  switch (name) {
+    case 'Idle': case 'Listen': case 'Nod': case 'Aizuchi': return 'both'
+    case 'Wave': case 'TalkShort': case 'Emphasize': case 'Explain': return 'left'
+    default: return 'none'
+  }
+}
+
+// Exported gestures start and end with both arms down. Go directly
+// between the portrait and the gesture instead of passing through that pose.
+export function armTransition(duration: number) {
+  return THREE.MathUtils.clamp(duration * .21, .5, .75)
+}
+
+function easeArm(track: THREE.KeyframeTrack, rest: THREE.Quaternion, duration: number) {
+  const { times, values } = track
+  const span = armTransition(duration)
+  const first = times.findIndex(time => time >= span)
+  let last = times.length - 1
+  while (last > first && times[last] > duration - span) last--
+  if (first <= 0 || last <= first) return
+  const start = new THREE.Quaternion().fromArray(values, first * 4)
+  const end = new THREE.Quaternion().fromArray(values, last * 4)
+  const sample = new THREE.Quaternion()
+  for (let i = 0; i < first; i++) {
+    const t = THREE.MathUtils.smoothstep(times[i], 0, times[first])
+    sample.slerpQuaternions(rest, start, t).toArray(values, i * 4)
+  }
+  for (let i = last + 1; i < times.length; i++) {
+    const t = THREE.MathUtils.smoothstep(times[i], times[last], duration)
+    sample.slerpQuaternions(end, rest, t).toArray(values, i * 4)
+  }
+}
+
+export function poseMotion(id: CharacterId, humanoid: VRM['humanoid'], clip: THREE.AnimationClip, name: MotionName) {
+  const held = heldArms(name)
   const pose: Pose = { leftShoulder: [0, 0, 0], rightShoulder: [0, 0, 0], ...portraits[id] }
   const deg = THREE.MathUtils.degToRad
   for (const bone of Object.keys(pose) as VRMHumanBoneName[]) {
@@ -45,12 +82,17 @@ export function poseIdle(id: CharacterId, humanoid: VRM['humanoid'], clip: THREE
     if (!track) continue
     const [x, y, z] = pose[bone]!
     const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(deg(x), deg(y), deg(z)))
-    // Preserve breathing and small head movements, but keep the hands in place.
-    const moving = bone === 'head' || bone === 'chest' || bone === 'spine'
+    const arm = bone.endsWith('Shoulder') || bone.endsWith('Arm') || bone.endsWith('Hand')
+    const keepArm = held === 'both' || (held === 'left' && bone.startsWith('left'))
+    if (arm && !keepArm) {
+      easeArm(track, rotation, clip.duration)
+      continue
+    }
+    // Keep the stance while preserving the clip's breathing, nods and knee bends.
     const sample = new THREE.Quaternion()
     for (let i = 0; i < track.values.length; i += 4) {
-      if (moving) sample.fromArray(track.values, i).premultiply(rotation).toArray(track.values, i)
-      else rotation.toArray(track.values, i)
+      if (arm) rotation.toArray(track.values, i)
+      else sample.fromArray(track.values, i).premultiply(rotation).toArray(track.values, i)
     }
   }
 }
