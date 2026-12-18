@@ -22,6 +22,8 @@ export type AvatarStageOptions = {
   mouthLevel: (time: number) => number
 }
 
+const EXPRESSION_HOLD = 2.5
+
 /** Bones the talking and petting layers turn on top of the motion. */
 const LAYERED_BONES = ['head', 'neck', 'upperChest'] as const
 const deg = THREE.MathUtils.degToRad
@@ -167,7 +169,7 @@ export class AvatarStage {
   express(emotion: Mood) {
     if (emotion === 'sad') this.drop.value = 0
     this.emotion = emotion
-    this.emotionTime = 2.5
+    this.emotionTime = emotion === 'normal' ? 0 : EXPRESSION_HOLD
   }
 
   setReduceMotion(value: boolean) { this.options.reduceMotion = value }
@@ -179,6 +181,7 @@ export class AvatarStage {
   }
   setThinking(value: boolean) {
     if (this.thinking && !value && this.blinkClock > 1.2) this.nextBlink = Math.min(this.nextBlink, this.blinkClock)
+    if (value) this.express('normal')
     this.thinking = value
     if (!this.oneShot) this.startMotion(this.baseMotion(), true)
   }
@@ -371,8 +374,9 @@ export class AvatarStage {
     const hand = held === 'both' || (js ? name === 'Peace' : held === 'left')
     this.handPose.value = THREE.MathUtils.damp(this.handPose.value, hand ? 1 : rest, 9, delta)
     this.speaking.value = THREE.MathUtils.damp(this.speaking.value, talking ? 1 : 0, 18, delta)
-    this.emotionTime = Math.max(0, this.emotionTime - delta)
-    if (!talking && this.emotionTime === 0) this.emotion = 'normal'
+    // Count the hold from the end of speech, even for long replies.
+    this.emotionTime = talking ? EXPRESSION_HOLD : Math.max(0, this.emotionTime - delta)
+    if (this.emotionTime === 0) this.emotion = 'normal'
     let mood = this.emotion
     if (mood === 'normal') {
       if (name === 'Shy' || this.petLevel > .7) mood = 'shy'
@@ -384,11 +388,12 @@ export class AvatarStage {
     const activity = talking ? 'talking' : this.thinking ? 'thinking' : this.listening ? 'listening' : 'idle'
     const face = expression(this.options.characterId, this.affinity, mood, js ? this.handPose.value : 0,
       this.petLevel, activity, this.options.reduceMotion ? undefined : this.elapsed)
-    const ease = (from: number, to: number) => THREE.MathUtils.damp(from, to, 12, delta)
+    const rate = mood === 'normal' && !talking ? 5 : 12
+    const ease = (from: number, to: number) => THREE.MathUtils.damp(from, to, rate, delta)
     this.wink.value = ease(this.wink.value, face.wink)
     this.smile.value = ease(this.smile.value, face.smile)
     this.blush.value = ease(this.blush.value, face.blush)
-    this.eyes.x = Math.max(this.blinkLevel, ease(this.eyes.x, face.lids))
+    this.eyes.x = Math.max(this.blinkLevel, THREE.MathUtils.damp(this.eyes.x, face.lids, 12, delta))
     this.petWinkTime = this.options.reduceMotion ? 0 : Math.max(0, this.petWinkTime - delta)
     const side = this.reactionIndex % 2 ? 1 : -1
     this.petWink.value = side * THREE.MathUtils.smoothstep(this.petWinkTime, 0, .16)
