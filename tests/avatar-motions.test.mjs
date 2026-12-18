@@ -231,28 +231,34 @@ test('default affinity has a changing smile and attentive listening without over
   }
 })
 
-test('Rust unfolds and refolds her right arm without rolling the palm over', async () => {
+test('Rust and Assembly move their right hands out and back without rolling the palm over', async () => {
   const { poseMotion } = await vite.ssrLoadModule('/src/avatar/portrait.ts')
   const { AnimationClip, Euler, Quaternion, QuaternionKeyframeTrack } = await import('three')
   const humanoid = { getNormalizedBoneNode: name => ({ name }) }
   const bones = ['rightUpperArm', 'rightLowerArm', 'rightHand']
   const times = Array.from({ length: 91 }, (_, i) => i / 30)
   // Representative local rotations at the start of each gesture, in degrees.
-  for (const [name, angles] of Object.entries({
-    Explain: [[-21, 13, 66], [2, 55, -5], [-4, 14, -4]],
-    Wave: [[0, 25, 0], [2, 3, -95], [0, 0, -4]],
-  })) {
+  const explain = [[-21, 13, 66], [2, 55, -5], [-4, 14, -4]]
+  const wave = [[0, 25, 0], [2, 3, -95], [0, 0, -4]]
+  for (const [id, name, angles] of [
+    ['rust', 'Explain', explain],
+    ['rust', 'Wave', wave],
+    ['assembly', 'Explain', explain],
+    ['assembly', 'Wave', wave],
+    ['assembly', 'Think', [[-35, 15, 97], [-102, 78, 117], [-6, 37, 15]]],
+  ]) {
     const tracks = bones.map((bone, i) => {
       const target = new Quaternion().setFromEuler(new Euler(...angles[i].map(d => d * Math.PI / 180)))
       return new QuaternionKeyframeTrack(bone + '.quaternion', times, times.flatMap(() => target.toArray()))
     })
-    poseMotion('rust', humanoid, new AnimationClip(name, 3, tracks), name)
+    poseMotion(id, humanoid, new AnimationClip(name, 3, tracks), name)
     const palms = times.map((_, i) => tracks.reduce((q, t) =>
       q.multiply(new Quaternion().fromArray(t.values, i * 4)), new Quaternion()).normalize())
     const travel = palms.slice(1).reduce((sum, q, i) => sum + q.angleTo(palms[i]), 0)
     const direct = palms[0].angleTo(palms[45])
-    assert.ok(direct > Math.PI / 2, name)
-    assert.ok(travel < 2 * direct + Math.PI / 6, name)
-    assert.ok(palms[0].angleTo(palms.at(-1)) < 1e-5, name)
+    const label = id + ' ' + name
+    assert.ok(direct > (name === 'Think' ? Math.PI / 3 : Math.PI / 2), label)
+    assert.ok(travel < 2 * direct + Math.PI / 6, label)
+    assert.ok(palms[0].angleTo(palms.at(-1)) < 1e-5, label)
   }
 })

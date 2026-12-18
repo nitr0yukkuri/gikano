@@ -32,7 +32,8 @@ const portraits: Record<CharacterId, Pose> = {
   },
   assembly: {
     head: [0, -4, 12], spine: [0, 0, -2],
-    rightUpperArm: [-37, 33, 67], rightLowerArm: [55, -63, -104], rightHand: [147, 40, -62],
+    // Share the roll between arm segments so the palm takes the short path in both directions.
+    rightUpperArm: [-44.929, 14.345, 70.23], rightLowerArm: [-87.861, -36.053, 97.808], rightHand: [67, 40, -62],
     leftUpperArm: [-13, -16, -79], leftLowerArm: [4, -2, 11], leftHand: [-14, 21, 12],
     leftUpperLeg: [3, 0, -9], rightUpperLeg: [-8, 0, 7], rightLowerLeg: [10, 0, 6], rightFoot: [0, -7, 0],
   },
