@@ -51,6 +51,8 @@ export class AvatarStage {
   private wink = { value: 1 }
   private smile = { value: 0 }
   private blush = { value: 0 }
+  private emotion = ''
+  private emotionTime = 0
   private blink: VRMExpression | null = null
   private blinkClock = 0
   private nextBlink = 2.5 + Math.random() * 2
@@ -134,6 +136,11 @@ export class AvatarStage {
     this.renderer.setAnimationLoop(() => this.update())
     // The rest of the motions arrive in the background; until then the character idles.
     void Promise.allSettled([...motionNames.filter((name) => name !== 'Idle'), ...(this.options.config.extraMotions ?? [])].map(loadMotion))
+  }
+
+  express(emotion: string) {
+    this.emotion = emotion
+    this.emotionTime = 2.5
   }
 
   setReduceMotion(value: boolean) { this.options.reduceMotion = value }
@@ -321,8 +328,14 @@ export class AvatarStage {
     const js = this.options.characterId === 'javascript'
     this.handPose.value = js ? Math.min(1, idle + weight('Peace')) : idle
     this.speaking.value = THREE.MathUtils.damp(this.speaking.value, talking ? 1 : 0, 18, delta)
-    const smile = js ? this.handPose.value : 0
-    const blush = smile * 0.4
+    this.emotionTime = Math.max(0, this.emotionTime - delta)
+    if (!talking && this.emotionTime === 0) this.emotion = ''
+    const mood = this.emotion
+    const happy = mood === 'happy' || mood === 'shy'
+    const sad = mood === 'sad' || mood === 'sulky'
+    this.wink.value = THREE.MathUtils.damp(this.wink.value, sad ? 0 : 1, 18, delta)
+    const smile = sad ? -0.7 : Math.max(happy ? 0.75 : 0, js ? this.handPose.value : 0, weight('Happy'), weight('Shy') * 0.5)
+    const blush = Math.max(mood === 'shy' ? 1 : 0, weight('Shy'), this.petLevel, Math.max(smile, 0) * 0.4)
     this.smile.value = THREE.MathUtils.damp(this.smile.value, smile, 12, delta)
     this.blush.value = THREE.MathUtils.damp(this.blush.value, blush, 8, delta)
   }

@@ -103,6 +103,7 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
       const plan = planReply(reply)
       const stage = stageFor(characterId)
       stage?.setThinking(false)
+      stage?.express(plan.emotion)
       const main = plan.main
       const offset = gestureOffset(reply.text, main)
       if (stage && main && offset > 0) {
