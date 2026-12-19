@@ -4,6 +4,7 @@ import type { ConversationEvents, ReplyCue } from '../use-conversation'
 import type { useDialogueReveal } from '../use-dialogue-reveal'
 import { voicePlayer } from '../voice/voice-player'
 import type { AvatarStage } from './AvatarStage'
+import { replyMood } from './face'
 import { gestureOffset, planReply, silentMouthLevel } from './gestures'
 import { speakableText } from '../MessageText'
 
@@ -11,6 +12,7 @@ export type AvatarBinding = {
   attach: (characterId: CharacterId, stage: AvatarStage) => void
   detach: (stage: AvatarStage) => void
   isTalking: () => boolean
+  grapheme: () => string
   mouthLevel: (time: number) => number
   /** Petting at a point (CSS pixels within the stage). Returns whether it was on the head. */
   pet: (x: number, y: number, width: number, height: number) => boolean
@@ -84,6 +86,7 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
       return true
     },
     isTalking: () => voicePlayer.speaking || currentReveal() !== null,
+    grapheme: () => currentReveal()?.currentGrapheme ?? '',
     mouthLevel: (time) => {
       if (voicePlayer.speaking) return voicePlayer.level()
       return silentMouthLevel(currentReveal()?.currentGrapheme ?? '', time)
@@ -103,6 +106,7 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
       const plan = planReply(reply)
       const stage = stageFor(characterId)
       stage?.setThinking(false)
+      stage?.express(replyMood(plan, reply.expression))
       const main = plan.main
       const offset = gestureOffset(reply.text, main)
       if (stage && main && offset > 0) {
@@ -125,6 +129,7 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
   const playMemory = useCallback((characterId: CharacterId, text: string, index: number) => {
     const stage = stageFor(characterId)
     stage?.setThinking(false)
+    stage?.express('shy')
     stage?.play([index % 2 === 0 ? 'Shy' : 'Happy'])
     const character = activeRef.current
     if (character.id === characterId) speak(character, text, 'shy', true)
@@ -134,6 +139,7 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
   const playQuiz = useCallback((characterId: CharacterId, text: string, kind: 'question' | 'correct' | 'wrong') => {
     const stage = stageFor(characterId)
     stage?.setThinking(false)
+    stage?.express(kind === 'correct' ? 'happy' : 'calm')
     stage?.play([kind === 'question' ? 'Ask' : kind === 'correct' ? 'Happy' : 'Comfort'])
     const character = activeRef.current
     if (character.id === characterId) speak(character, text, kind === 'correct' ? 'happy' : kind === 'wrong' ? 'calm' : 'normal', true)
@@ -143,6 +149,7 @@ export function useAvatarDirector({ active, voiceEnabled, reveal, greeting, onCh
   const playGreeting = useCallback((characterId: CharacterId, text: string, kind: string) => {
     const stage = stageFor(characterId)
     stage?.setThinking(false)
+    stage?.express(kind === 'afterOther' ? 'jealous' : kind === 'night' ? 'sleepy' : 'happy')
     stage?.play([kind === 'afterOther' ? 'Pout' : kind === 'returning' ? 'Surprised' : 'Wave'])
     const character = activeRef.current
     if (character.id === characterId) speak(character, text, kind === 'afterOther' ? 'sulky' : kind === 'night' ? 'calm' : 'happy', true)

@@ -20,7 +20,7 @@ function parseRedactedIndices(value: string | null | undefined, count: number): 
   return indices.every((index) => Number.isSafeInteger(index) && index >= 0 && index < count - 1) ? new Set(indices) : null
 }
 
-export type ReplyCue = { text: string; affinityDelta: number; gesture?: string; emotion?: string }
+export type ReplyCue = { text: string; affinityDelta: number; gesture?: string; emotion?: string; expression?: string }
 export type ConversationEvents = {
   onSend?: (characterId: CharacterId) => void
   onReply?: (characterId: CharacterId, reply: ReplyCue) => void
@@ -92,7 +92,7 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
       })
       const data: unknown = await response.json().catch(() => null)
       if (typeof data !== 'object' || data === null) throw new Error('返事を受け取れませんでした。')
-      const result = data as { text?: unknown; error?: unknown; code?: unknown; affinityDelta?: unknown; choices?: unknown; gesture?: unknown; emotion?: unknown }
+      const result = data as { text?: unknown; error?: unknown; code?: unknown; affinityDelta?: unknown; choices?: unknown; gesture?: unknown; emotion?: unknown; expression?: unknown }
       if (result.code === 'sensitive_input') {
         setConversations((previous) => ({ ...previous, [characterId]: previous[characterId].filter((_, index) => index !== history.length - 1) }))
       } else if (response.headers?.get('X-Conversation-Validated') === '1') {
@@ -133,6 +133,7 @@ export function useConversation(activeId: CharacterId, active: Character, reveal
           text: reply,
           affinityDelta: typeof delta === 'number' && Number.isInteger(delta) ? delta : 0,
           gesture: typeof result.gesture === 'string' ? result.gesture : undefined,
+          expression: typeof result.expression === 'string' ? result.expression : undefined,
           emotion: typeof result.emotion === 'string' ? result.emotion : undefined,
         })
       }
